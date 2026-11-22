@@ -1,0 +1,88 @@
+{
+  "entries": [
+    {
+      "decision_date": "2026-11-18",
+      "execution_mode": "live",
+      "recorded_at": "2026-11-20T01:15:03Z",
+      "summary": "00631L 不動作；00830 空頭買進 250 股",
+      "idle": false,
+      "actions": [
+        {
+          "stock_id": "00830",
+          "side": "buy",
+          "rule": "buy.bear.regular"
+        }
+      ]
+    },
+    {
+      "decision_date": "2026-11-17",
+      "execution_mode": "catchup",
+      "recorded_at": "2026-11-20T01:15:03Z",
+      "summary": "00631L 空頭停利賣出 2,861 股；00830 空頭試單第 3 階 1,241 股",
+      "idle": false,
+      "actions": [
+        {
+          "stock_id": "00631L",
+          "side": "sell",
+          "rule": "sell.stop"
+        },
+        {
+          "stock_id": "00830",
+          "side": "buy",
+          "rule": "buy.bear.probe"
+        }
+      ]
+    },
+    {
+      "decision_date": "2026-11-16",
+      "execution_mode": "catchup",
+      "recorded_at": "2026-11-20T01:15:03Z",
+      "summary": "00631L 不動作；00830 空頭試單第 2 階 956 股",
+      "idle": false,
+      "actions": [
+        {
+          "stock_id": "00830",
+          "side": "buy",
+          "rule": "buy.bear.probe"
+        }
+      ]
+    },
+    {
+      "decision_date": "2026-11-13",
+      "execution_mode": "catchup",
+      "recorded_at": "2026-11-20T01:15:03Z",
+      "summary": "00631L 不動作；00830 不動作",
+      "idle": true,
+      "actions": []
+    },
+    {
+      "decision_date": "2026-11-12",
+      "execution_mode": "catchup",
+      "recorded_at": "2026-11-20T01:15:03Z",
+      "summary": "00631L 不動作；00830 不動作",
+      "idle": true,
+      "actions": []
+    },
+    {
+      "decision_date": "2026-11-11",
+      "execution_mode": "catchup",
+      "recorded_at": "2026-11-20T01:15:03Z",
+      "summary": "00631L 不動作；00830 不動作",
+      "idle": true,
+      "actions": []
+    },
+    {
+      "decision_date": "2026-11-10",
+      "execution_mode": "catchup",
+      "recorded_at": "2026-11-20T01:15:03Z",
+      "summary": "00631L 不動作；00830 不動作",
+      "idle": true,
+      "actions": []
+    }
+  ],
+  "total": 1837,
+  "oldest_date": "2019-05-03",
+  "newest_date": "2026-11-18",
+  "last_processed_date": "2026-11-18",
+  "latest_market_date": "2026-11-18"
+}
