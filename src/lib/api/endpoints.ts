@@ -38,9 +38,16 @@ export function getStrategyMonitor(date?: string, signal?: AbortSignal): Promise
   return apiGet<StrategyMonitor>(`${ENDPOINTS.strategyMonitor}${query}`, signal);
 }
 
-/** 取得決策日清單（由新到舊）與回放進度（已處理到哪一天、行情到哪一天）。 */
-export function getStrategyMonitorHistory(signal?: AbortSignal): Promise<StrategyMonitorHistory> {
-  return apiGet<StrategyMonitorHistory>(ENDPOINTS.strategyMonitorHistory, signal);
+/**
+ * 取得決策日清單（由新到舊）與回放進度（已處理到哪一天、行情到哪一天）。
+ * 帶 limit 時只回最新 N 筆（total 仍是全部筆數），用於輕量輪詢；省略則回全部。
+ */
+export function getStrategyMonitorHistory(
+  options: { limit?: number } = {},
+  signal?: AbortSignal,
+): Promise<StrategyMonitorHistory> {
+  const query = options.limit ? `?${new URLSearchParams({ limit: String(options.limit) }).toString()}` : "";
+  return apiGet<StrategyMonitorHistory>(`${ENDPOINTS.strategyMonitorHistory}${query}`, signal);
 }
 
 export function getUnrealizedGainsLosses(

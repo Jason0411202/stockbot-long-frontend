@@ -7,10 +7,20 @@ import { MessageState, TableSkeleton } from "@/components/ui/feedback";
 import {
   useStrategyDefinition,
   useStrategyMonitor,
+  useStrategyMonitorDates,
   useStrategyMonitorHistory,
 } from "@/hooks/useStrategyMonitor";
-import { formatRecordedAt, knownLatestDate, shortDate, toSelection } from "@/lib/strategy-history";
+import {
+  formatRecordedAt,
+  historySignature,
+  historyTotal,
+  knownLatestDate,
+  shortDate,
+  statusPill,
+  toSelection,
+} from "@/lib/strategy-history";
 import { classifySnapshot } from "@/lib/strategy-monitor";
+import type { StrategyMonitorHistory } from "@/lib/api/strategy-types";
 import { ALL_STOCKS } from "@/lib/strategy-path";
 
 import { Glossary } from "./Glossary";
@@ -34,7 +44,8 @@ function scrollToSection(id: string) {
 
 /**
  * 策略監控頁：由上而下是日期工具列、今天做了什麼、交易策略虛擬碼、參數設定、目前狀態、
- * 最近的決策與名詞解釋。三支資料各自載入，任何一支失敗都不影響其他區塊。
+ * 最近的決策與名詞解釋。策略定義、決策快照與決策日清單各自載入，任何一支失敗都不影響其他區塊；
+ * 決策日清單分兩個請求：輪詢只取最近的一小段與處理進度，完整清單（日期下拉用）只在有新決策日時重抓。
  */
 export function StrategyMonitor() {
   // 空字串＝跟隨最新決策；其餘為使用者手動選定的過去日期。
@@ -42,17 +53,25 @@ export function StrategyMonitor() {
   const [filter, setFilter] = useState(ALL_STOCKS);
 
   const definitionState = useStrategyDefinition();
-  const historyState = useStrategyMonitorHistory();
+  const recentState = useStrategyMonitorHistory();
+  const datesState = useStrategyMonitorDates(historySignature(recentState.history));
   const monitor = useStrategyMonitor(selectedDate);
   const { definition } = definitionState;
-  const { history } = historyState;
+  const recent = recentState.history;
+  const dates = datesState.dates;
 
   const view = classifySnapshot(monitor, selectedDate);
   const snapshot = view.kind === "ready" ? view.snapshot : undefined;
 
+  // 處理進度與最新日以輪詢結果為準（失敗時退回完整清單）；日期下拉與前後一天用完整清單，沒載入時退回最近一段。
+  const status = recent ?? dates;
+  const newestDate = status?.newest_date ?? "";
+  const navEntries = dates?.entries ?? recent?.entries ?? [];
+  const historyError = (!recent && Boolean(recentState.error)) || (!dates && Boolean(datesState.error));
+
   // 顯示中的決策日：手動選定 > 最新快照 > 清單最新日。
-  const shownDate = selectedDate || snapshot?.decision_date || history?.newest_date || "";
-  const latestKnown = knownLatestDate(history, selectedDate ? "" : snapshot?.decision_date);
+  const shownDate = selectedDate || snapshot?.decision_date || newestDate;
+  const latestKnown = knownLatestDate(newestDate, selectedDate ? "" : snapshot?.decision_date);
   const selectDate = useCallback(
     (date: string) => setSelectedDate(toSelection(date, latestKnown)),
     [latestKnown],
@@ -70,7 +89,10 @@ export function StrategyMonitor() {
   }, []);
 
   const retryMonitor = () => void monitor.refresh().catch(() => undefined);
-  const retryHistory = () => void historyState.refresh().catch(() => undefined);
+  const retryHistory = () => {
+    void recentState.refresh().catch(() => undefined);
+    void datesState.refresh().catch(() => undefined);
+  };
   const retryDefinition = () => void definitionState.refresh().catch(() => undefined);
   const backToLatest = () => selectDate("");
 
@@ -89,9 +111,11 @@ export function StrategyMonitor() {
   return (
     <div className={styles.monitor}>
       <MonitorToolbar
-        history={history}
-        historyError={Boolean(historyState.error) && !history}
-        historyBusy={historyState.isValidating}
+        entries={navEntries}
+        newestDate={newestDate}
+        pill={statusPill(status)}
+        historyError={historyError}
+        historyBusy={recentState.isValidating || datesState.isValidating}
         onRetryHistory={retryHistory}
         shownDate={shownDate}
         following={selectedDate === ""}
@@ -147,15 +171,11 @@ export function StrategyMonitor() {
         </Section>
       ) : null}
 
-      <Section
-        id="recent"
-        title="最近的決策"
-        meta={history && history.entries.length > 0 ? `共 ${history.entries.length.toLocaleString("zh-TW")} 個決策日` : undefined}
-      >
+      <Section id="recent" title="最近的決策" meta={recentMeta(recent)}>
         <RecentDecisions
-          history={history}
-          error={Boolean(historyState.error)}
-          loading={historyState.isLoading}
+          history={recent}
+          error={Boolean(recentState.error)}
+          loading={recentState.isLoading}
           shownDate={shownDate}
           onSelect={selectFromList}
           onRetry={retryHistory}
@@ -171,6 +191,15 @@ export function StrategyMonitor() {
       ) : null}
     </div>
   );
+}
+
+/** 「最近的決策」標題旁的說明：只取了一小段時註明共有多少個決策日。 */
+function recentMeta(history: StrategyMonitorHistory | undefined): string | undefined {
+  if (!history || history.entries.length === 0) return undefined;
+  const total = historyTotal(history);
+  const count = history.entries.length;
+  const format = (value: number) => value.toLocaleString("zh-TW");
+  return total > count ? `最近 ${format(count)} 個決策日（共 ${format(total)}）` : `共 ${format(total)} 個決策日`;
 }
 
 /** 策略定義尚未可用時的區塊內容：載入中顯示骨架，失敗則提供重試。 */

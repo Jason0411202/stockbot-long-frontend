@@ -1,26 +1,41 @@
 import { describe, expect, it } from "vitest";
 
-import type { StrategyHistoryEntry, StrategyMonitorHistory } from "@/lib/api/strategy-types";
+import type {
+  StrategyHistoryAction,
+  StrategyHistoryEntry,
+  StrategyMonitorHistory,
+} from "@/lib/api/strategy-types";
 
 import {
   formatRecordedAt,
-  isIdleSummary,
+  groupByMonth,
+  historySignature,
+  historyTotal,
   isReplaying,
   knownLatestDate,
   neighbourDates,
   shortDate,
   statusPill,
-  summarySegments,
+  summaryParts,
   toSelection,
 } from "./strategy-history";
 
-function entry(date: string, summary = "00631L 不動作；00830 不動作"): StrategyHistoryEntry {
-  return { decision_date: date, execution_mode: "live", recorded_at: `${date}T01:10:00Z`, summary };
+function entry(date: string, overrides: Partial<StrategyHistoryEntry> = {}): StrategyHistoryEntry {
+  return {
+    decision_date: date,
+    execution_mode: "live",
+    recorded_at: `${date}T01:10:00Z`,
+    summary: "00631L 不動作；00830 不動作",
+    idle: true,
+    actions: [],
+    ...overrides,
+  };
 }
 
 function history(overrides: Partial<StrategyMonitorHistory> = {}): StrategyMonitorHistory {
   return {
     entries: [entry("2026-11-20"), entry("2026-11-19"), entry("2026-11-17")],
+    total: 3,
     oldest_date: "2026-11-17",
     newest_date: "2026-11-20",
     last_processed_date: "2026-11-20",
@@ -54,11 +69,11 @@ describe("neighbourDates", () => {
 
 describe("knownLatestDate / toSelection", () => {
   it("已知最新日取清單最新日與跟隨中快照日較晚者", () => {
-    expect(knownLatestDate(history())).toBe("2026-11-20");
-    expect(knownLatestDate(history(), "2026-11-21")).toBe("2026-11-21");
-    expect(knownLatestDate(history(), "2026-11-10")).toBe("2026-11-20");
-    expect(knownLatestDate(undefined, "2026-11-10")).toBe("2026-11-10");
-    expect(knownLatestDate(undefined)).toBe("");
+    expect(knownLatestDate("2026-11-20")).toBe("2026-11-20");
+    expect(knownLatestDate("2026-11-20", "2026-11-21")).toBe("2026-11-21");
+    expect(knownLatestDate("2026-11-20", "2026-11-10")).toBe("2026-11-20");
+    expect(knownLatestDate("", "2026-11-10")).toBe("2026-11-10");
+    expect(knownLatestDate("")).toBe("");
   });
 
   it("選到已知最新日（或更晚）時回到跟隨最新，其餘維持選定日期", () => {
@@ -73,24 +88,85 @@ describe("knownLatestDate / toSelection", () => {
   });
 });
 
-describe("summarySegments / isIdleSummary", () => {
-  it("以全形分號拆出各檔片段並判斷買進（含試單）、賣出、不動作", () => {
-    expect(summarySegments("00631L 多頭買進 1,238 股；00830 不動作")).toEqual([
-      { text: "00631L 多頭買進 1,238 股", kind: "buy" },
-      { text: "00830 不動作", kind: "idle" },
+describe("groupByMonth", () => {
+  it("依相鄰的年月分組並保留原順序", () => {
+    const groups = groupByMonth([
+      entry("2026-11-20"),
+      entry("2026-11-02"),
+      entry("2026-10-30"),
+      entry("2026-10-01"),
+      entry("2025-12-31"),
     ]);
-    expect(summarySegments("00830 空頭停利賣出 2,447 股；00631L 不動作").map((s) => s.kind)).toEqual(["sell", "idle"]);
-    expect(summarySegments("00830 空頭試單 1,197 股")[0].kind).toBe("buy");
-    expect(summarySegments("00830 翻空減碼")[0].kind).toBe("other");
-    expect(summarySegments("")).toEqual([]);
+    expect(groups.map((group) => group.month)).toEqual(["2026-11", "2026-10", "2025-12"]);
+    expect(groups.map((group) => group.entries.map((e) => e.decision_date))).toEqual([
+      ["2026-11-20", "2026-11-02"],
+      ["2026-10-30", "2026-10-01"],
+      ["2025-12-31"],
+    ]);
   });
 
-  it("只有每一檔都不動作才算不動作日", () => {
-    expect(isIdleSummary("00631L 不動作；00830 不動作")).toBe(true);
-    expect(isIdleSummary("00631L 多頭買進 1,234 股；00830 不動作")).toBe(false);
-    expect(isIdleSummary("00831 不動作;00830 不動作")).toBe(true);
-    expect(isIdleSummary("00830 空頭停利賣出 100 股")).toBe(false);
-    expect(isIdleSummary("")).toBe(false);
+  it("空清單沒有群組；上千筆也能一次分完", () => {
+    expect(groupByMonth([])).toEqual([]);
+    const many = Array.from({ length: 1800 }, (_, i) => {
+      const day = new Date(Date.UTC(2026, 10, 20) - i * 86_400_000);
+      return entry(day.toISOString().slice(0, 10));
+    });
+    const groups = groupByMonth(many);
+    expect(groups.reduce((sum, group) => sum + group.entries.length, 0)).toBe(1800);
+    expect(groups[0].month).toBe("2026-11");
+  });
+});
+
+describe("summaryParts", () => {
+  const actions: StrategyHistoryAction[] = [
+    { stock_id: "00631L", side: "buy", rule: "buy.bull.regular" },
+    { stock_id: "00830", side: "sell", rule: "sell.stop" },
+  ];
+
+  it("依分號切出各檔片段，片段提到有成交的股票就依 actions 的買賣方向上色", () => {
+    expect(summaryParts("00631L 多頭買進 1,238 股；00830 空頭停利賣出 2,447 股", actions)).toEqual([
+      { text: "00631L 多頭買進 1,238 股", kind: "buy" },
+      { text: "00830 空頭停利賣出 2,447 股", kind: "sell" },
+    ]);
+  });
+
+  it("沒有成交的股票片段不上色，不解讀片段裡的文字", () => {
+    expect(summaryParts("00631L 不動作；00830 空頭試單 1,197 股", [{ stock_id: "00830", side: "buy", rule: "buy.bear.probe" }])).toEqual([
+      { text: "00631L 不動作", kind: "none" },
+      { text: "00830 空頭試單 1,197 股", kind: "buy" },
+    ]);
+    // 文字裡就算出現「買進」，沒有對應 actions 也不上色。
+    expect(summaryParts("00631L 買進買進", [])).toEqual([{ text: "00631L 買進買進", kind: "none" }]);
+  });
+
+  it("沒有 actions（或後端沒回）時全部不上色；空摘要沒有片段；也接受半形分號", () => {
+    expect(summaryParts("00631L 不動作;00830 不動作").map((part) => part.kind)).toEqual(["none", "none"]);
+    expect(summaryParts("", actions)).toEqual([]);
+  });
+});
+
+describe("historyTotal / historySignature", () => {
+  it("total 優先採用後端回報的筆數（帶 limit 時 entries 只是一部分），缺少時退回已載入筆數", () => {
+    expect(historyTotal(history({ total: 1812, entries: [entry("2026-11-20")] }))).toBe(1812);
+    expect(historyTotal({ ...history(), total: undefined as unknown as number })).toBe(3);
+    expect(historyTotal(undefined)).toBe(0);
+  });
+
+  it("簽名由決策日數量與最新日組成；任一改變簽名就不同，尚未載入時為空字串", () => {
+    expect(historySignature(history())).toBe("3:2026-11-20");
+    expect(historySignature(history({ total: 4 }))).not.toBe(historySignature(history()));
+    expect(historySignature(history({ newest_date: "2026-11-23" }))).not.toBe(historySignature(history()));
+    // 輪詢帶 limit 只影響 entries，不影響簽名。
+    expect(historySignature(history({ entries: [entry("2026-11-20")] }))).toBe(historySignature(history()));
+    expect(historySignature(undefined)).toBe("");
+  });
+});
+
+describe("shortDate", () => {
+  it("把 YYYY-MM-DD 縮成 MM/DD，格式不符時原樣回傳", () => {
+    expect(shortDate("2026-10-14")).toBe("10/14");
+    expect(shortDate("2026-1-4")).toBe("2026-1-4");
+    expect(shortDate("")).toBe("");
   });
 });
 
@@ -126,14 +202,6 @@ describe("isReplaying / statusPill", () => {
       tone: "empty",
       text: "尚未處理任何交易日",
     });
-  });
-});
-
-describe("shortDate", () => {
-  it("把 YYYY-MM-DD 縮成 MM/DD，格式不符時原樣回傳", () => {
-    expect(shortDate("2026-10-14")).toBe("10/14");
-    expect(shortDate("2026-1-4")).toBe("2026-1-4");
-    expect(shortDate("")).toBe("");
   });
 });
 

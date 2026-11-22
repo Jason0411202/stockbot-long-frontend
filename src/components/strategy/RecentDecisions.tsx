@@ -5,14 +5,12 @@ import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { MessageState, TableSkeleton } from "@/components/ui/feedback";
 import type { StrategyMonitorHistory } from "@/lib/api/strategy-types";
-import { isIdleSummary, summarySegments } from "@/lib/strategy-history";
+import { summaryParts } from "@/lib/strategy-history";
 
 import styles from "./RecentDecisions.module.css";
 
-/** 一次顯示的筆數與「顯示更多」每次增加的筆數。 */
-const PAGE_SIZE = 12;
-
 interface RecentDecisionsProps {
+  /** 最近的決策日（輕量輪詢取得的最新 N 筆，由新到舊）。 */
   history?: StrategyMonitorHistory;
   error: boolean;
   loading: boolean;
@@ -22,18 +20,20 @@ interface RecentDecisionsProps {
   onRetry: () => void;
 }
 
-/** 最近的決策：由新到舊列出每個決策日的摘要，預設收起「全部不動作」的日子，點一列就切到該日。 */
+/**
+ * 最近的決策：由新到舊列出每個決策日的摘要，預設收起後端標示為 idle（全部不動作）的日子，
+ * 點一列就切到該日；摘要只當顯示文字，買賣上色依 actions。
+ */
 export function RecentDecisions({ history, error, loading, shownDate, onSelect, onRetry }: RecentDecisionsProps) {
   const [showIdle, setShowIdle] = useState(false);
-  const [limit, setLimit] = useState(PAGE_SIZE);
   const entries = history?.entries;
 
-  // 標記每筆是否全部不動作；目前選到的那一天即使不動作也保留在清單內。
+  // 目前選到的那一天即使不動作也保留在清單內，其餘不動作的日子依開關顯示。
   const { rows, idleCount } = useMemo(() => {
-    const flagged = (entries ?? []).map((entry) => ({ entry, idle: isIdleSummary(entry.summary) }));
+    const all = entries ?? [];
     return {
-      rows: flagged.filter(({ entry, idle }) => showIdle || !idle || entry.decision_date === shownDate),
-      idleCount: flagged.filter(({ entry, idle }) => idle && entry.decision_date !== shownDate).length,
+      rows: all.filter((entry) => showIdle || !entry.idle || entry.decision_date === shownDate),
+      idleCount: all.filter((entry) => entry.idle && entry.decision_date !== shownDate).length,
     };
   }, [entries, showIdle, shownDate]);
 
@@ -55,7 +55,7 @@ export function RecentDecisions({ history, error, loading, shownDate, onSelect, 
   return (
     <div className={styles.recent}>
       <ul className={styles.list}>
-        {rows.slice(0, limit).map(({ entry, idle }) => (
+        {rows.map((entry) => (
           <li key={entry.decision_date}>
             <button
               type="button"
@@ -64,10 +64,10 @@ export function RecentDecisions({ history, error, loading, shownDate, onSelect, 
               onClick={() => onSelect(entry.decision_date)}
             >
               <span className={`${styles.date} num`}>{entry.decision_date}</span>
-              <span className={styles.summary} data-idle={idle || undefined}>
-                {summarySegments(entry.summary).map((segment, index) => (
-                  <span key={index} className={styles.segment} data-kind={segment.kind}>
-                    {segment.text}
+              <span className={styles.summary} data-idle={entry.idle || undefined}>
+                {summaryParts(entry.summary, entry.actions).map((part, index) => (
+                  <span key={index} className={styles.segment} data-kind={part.kind}>
+                    {part.text}
                   </span>
                 ))}
               </span>
@@ -77,18 +77,13 @@ export function RecentDecisions({ history, error, loading, shownDate, onSelect, 
         ))}
       </ul>
       {rows.length === 0 ? <p className={styles.empty}>近期都沒有買賣。</p> : null}
-      <div className={styles.actions}>
-        {rows.length > limit ? (
-          <Button size="sm" onClick={() => setLimit((current) => current + PAGE_SIZE)}>
-            顯示更多（還有 {rows.length - limit} 天）
-          </Button>
-        ) : null}
-        {idleCount > 0 || showIdle ? (
+      {idleCount > 0 || showIdle ? (
+        <div className={styles.actions}>
           <Button size="sm" aria-pressed={showIdle} onClick={() => setShowIdle((current) => !current)}>
             {showIdle ? "只看有買賣的日子" : `顯示不動作的日子（${idleCount}）`}
           </Button>
-        ) : null}
-      </div>
+        </div>
+      ) : null}
     </div>
   );
 }

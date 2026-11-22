@@ -9,6 +9,7 @@ import type {
   StepStatus,
   StrategyAccount,
   StrategyDefinition,
+  StrategyHistoryAction,
   StrategyHistoryEntry,
   StrategyMonitor,
   StrategyMonitorHistory,
@@ -205,11 +206,12 @@ function skippedLimits(): StrategyStep[] {
   return ["limits.cap", "limits.target", "limits.daily", "limits.min"].map((line) => step(line, "skip"));
 }
 
-/** 一個決策日的完整紀錄（快照 + 清單摘要）。 */
+/** 一個決策日的完整紀錄（快照 + 清單摘要與成交動作）。 */
 interface DayRecord {
   date: string;
   snapshot: StrategyMonitor;
   summary: string;
+  actions: StrategyHistoryAction[];
 }
 
 function buildDays(): DayRecord[] {
@@ -244,7 +246,7 @@ function buildDays(): DayRecord[] {
       step("buy.cooldown", "no", "已過停利後冷卻"),
       step("buy.bull", "yes"),
     ];
-    let headline631 = `多頭 · 不動作：距上次一般買進 ${since631} 天，還沒滿 12 天。`;
+    let headline631 = `不動作：距上次一般買進 ${since631} 天，還沒滿 12 天。`;
     let limits631 = skippedLimits();
     if (event === "bull-buy") {
       const wanted = Math.floor((0.24 * cash) / o631);
@@ -265,7 +267,7 @@ function buildDays(): DayRecord[] {
         step("limits.min", "skip"),
       ];
       const limitNote = clippedBy ? `受${clippedBy === "cap" ? "持股上限" : "單日上限"}限制，實買 ${int(shares)} 股。` : "";
-      headline631 = `多頭 · 多頭一般買進：距上次一般買進 ${since631} 天（≥ 12 天），開盤 ${num(o631)} 未高於短均線 ${num(ma6)} ×（1＋14%）＝ ${num(entryLimit631)}；用剩餘現金的 24%。${limitNote}`;
+      headline631 = `多頭一般買進：距上次一般買進 ${since631} 天（≥ 12 天），開盤 ${num(o631)} 未高於短均線 ${num(ma6)} ×（1＋14%）＝ ${num(entryLimit631)}；用剩餘現金的 24%。${limitNote}`;
       cash = round2(cash - amount);
       s631 += shares;
       lastBuy631 = date;
@@ -292,7 +294,7 @@ function buildDays(): DayRecord[] {
       stopped = true;
       const amount = round2(s830 * o830);
       order830 = { side: "sell", rule: "sell.stop", tag: "stop:bear", tier: 0, shares: s830, price: o830, amount };
-      headline830 = `空頭 · 空頭停利出場：開盤 ${num(o830)} 跌破停利線 ${num(stopLine830)}（持有高點 ${num(BEAR.peak)} ×（1−8.5%））。`;
+      headline830 = `空頭停利出場：開盤 ${num(o830)} 跌破停利線 ${num(stopLine830)}（持有高點 ${num(BEAR.peak)} ×（1−8.5%））。`;
       steps830.push(
         step("sell.stop", "yes", `開盤 ${num(o830)} 低於停利線 ${num(stopLine830)}（持有高點 ${num(BEAR.peak)} ×（1−8.5%））`),
         step("sell.trim", "skip", "今天已停利出場"),
@@ -308,7 +310,7 @@ function buildDays(): DayRecord[] {
       const shares = Math.max(0, Math.floor(Math.min(wantedValue, room, 0.15 * equity) / o830));
       const amount = round2(shares * o830);
       order830 = { side: "buy", rule: "buy.bear.probe", tag: "ladder:T1", tier: 1, shares, price: o830, amount };
-      headline830 = `空頭 · 空頭試單第 1 階：開盤 ${num(o830)} 比近一年最高收盤 ${num(BEAR.high)} 低 ${pct(depth830)}，這段空頭還沒試過第 1 階；買資產的 ${pct(BEAR.probeFraction, 2)}。`;
+      headline830 = `空頭試單第 1 階：開盤 ${num(o830)} 比近一年最高收盤 ${num(BEAR.high)} 低 ${pct(depth830)}，這段空頭還沒試過第 1 階；買資產的 ${pct(BEAR.probeFraction, 2)}。`;
       steps830.push(
         step("sell.stop", "no", `開盤 ${num(o830)} 高於停利線 ${num(stopLine830)}（持有高點 ${num(BEAR.peak)} ×（1−8.5%））`),
         step("sell.trim", "skip", "今天沒有轉空頭"),
@@ -330,8 +332,8 @@ function buildDays(): DayRecord[] {
     } else {
       const priceBlocked = since830 >= BEAR.interval;
       headline830 = priceBlocked
-        ? `空頭 · 不動作：開盤 ${num(o830)} 沒有低於短均線 ${num(ma10)}。`
-        : `空頭 · 不動作：距上次一般買進 ${since830} 天，還沒滿 14 天。`;
+        ? `不動作：開盤 ${num(o830)} 沒有低於短均線 ${num(ma10)}。`
+        : `不動作：距上次一般買進 ${since830} 天，還沒滿 14 天。`;
       steps830.push(
         step("sell.stop", "no", `開盤 ${num(o830)} 高於停利線 ${num(stopLine830)}（持有高點 ${num(BEAR.peak)} ×（1−8.5%））`),
         step("sell.trim", "skip", "今天沒有轉空頭"),
@@ -404,6 +406,10 @@ function buildDays(): DayRecord[] {
     const catchup = date < CATCHUP_BEFORE;
     days.push({
       date,
+      actions: [
+        ...(order631 ? [{ stock_id: "00631L", side: order631.side, rule: order631.rule }] : []),
+        ...(order830 ? [{ stock_id: "00830", side: order830.side, rule: order830.rule }] : []),
+      ],
       summary: [
         order631 ? `00631L 多頭買進 ${int(order631.shares)} 股` : "00631L 不動作",
         order830
@@ -447,39 +453,69 @@ export function makeStrategyDefinition(): StrategyDefinition {
   return structuredClone(strategyDefinitionFixture);
 }
 
-/** 決策日清單（新到舊），已處理到最新一天、行情也到最新一天。 */
-export function makeStrategyMonitorHistory(): StrategyMonitorHistory {
-  const entries: StrategyHistoryEntry[] = [...DAYS].reverse().map((day) => ({
+/** 30 個決策日的清單項目（新到舊）。 */
+function dayEntries(): StrategyHistoryEntry[] {
+  return [...DAYS].reverse().map((day) => ({
     decision_date: day.date,
     execution_mode: day.snapshot.execution_mode,
     recorded_at: day.snapshot.recorded_at,
     summary: day.summary,
+    idle: day.actions.length === 0,
+    actions: structuredClone(day.actions),
   }));
+}
+
+/** 組出清單回應：entries 只取最新 limit 筆（省略為全部），total 與日期範圍依全部項目計算。 */
+function historyResponse(
+  all: StrategyHistoryEntry[],
+  progress: { lastProcessed: string; latestMarket: string },
+  limit?: number,
+): StrategyMonitorHistory {
   return {
-    entries,
-    oldest_date: entries[entries.length - 1].decision_date,
-    newest_date: entries[0].decision_date,
-    last_processed_date: LATEST_DATE,
-    latest_market_date: LATEST_DATE,
+    entries: limit ? all.slice(0, limit) : all,
+    total: all.length,
+    oldest_date: all.length ? all[all.length - 1].decision_date : "",
+    newest_date: all.length ? all[0].decision_date : "",
+    last_processed_date: progress.lastProcessed,
+    latest_market_date: progress.latestMarket,
   };
 }
 
-/** 回放中的決策日清單：只處理到 cutoff（含），行情已到最新一天。 */
-export function makeReplayHistory(cutoff = "2026-10-30"): StrategyMonitorHistory {
-  const full = makeStrategyMonitorHistory();
-  const entries = full.entries.filter((entry) => entry.decision_date <= cutoff);
-  return {
-    entries,
-    oldest_date: entries[entries.length - 1].decision_date,
-    newest_date: entries[0].decision_date,
-    last_processed_date: entries[0].decision_date,
-    latest_market_date: LATEST_DATE,
-  };
+/** 決策日清單（新到舊），已處理到最新一天、行情也到最新一天；limit 只取最新 N 筆。 */
+export function makeStrategyMonitorHistory(limit?: number): StrategyMonitorHistory {
+  return historyResponse(dayEntries(), { lastProcessed: LATEST_DATE, latestMarket: LATEST_DATE }, limit);
+}
+
+/** 完整跑過歷史之後的長清單：30 個真實決策日之前再補上較舊的不動作日，總共 total 筆（預設約 7 年）。 */
+export function makeLongStrategyMonitorHistory(total = 1800, limit?: number): StrategyMonitorHistory {
+  const entries = dayEntries();
+  const cursor = new Date(`${HISTORY_DATES[0]}T00:00:00Z`);
+  while (entries.length < total) {
+    cursor.setUTCDate(cursor.getUTCDate() - 1);
+    const weekday = cursor.getUTCDay();
+    if (weekday === 0 || weekday === 6) continue;
+    const date = cursor.toISOString().slice(0, 10);
+    entries.push({
+      decision_date: date,
+      execution_mode: "catchup",
+      recorded_at: "2026-11-18T03:25:00Z",
+      summary: "00631L 不動作；00830 不動作",
+      idle: true,
+      actions: [],
+    });
+  }
+  return historyResponse(entries, { lastProcessed: LATEST_DATE, latestMarket: LATEST_DATE }, limit);
+}
+
+/** 回放中的決策日清單：只處理到 cutoff（含），行情已到最新一天；limit 只取最新 N 筆。 */
+export function makeReplayHistory(cutoff = "2026-10-30", limit?: number): StrategyMonitorHistory {
+  const entries = dayEntries().filter((entry) => entry.decision_date <= cutoff);
+  return historyResponse(entries, { lastProcessed: entries[0].decision_date, latestMarket: LATEST_DATE }, limit);
 }
 
 /** 一個還沒處理任何交易日的清單（回放剛開始）。 */
 export function makeEmptyReplayHistory(): StrategyMonitorHistory {
-  return { entries: [], oldest_date: "", newest_date: "", last_processed_date: "", latest_market_date: LATEST_DATE };
+  return historyResponse([], { lastProcessed: "", latestMarket: LATEST_DATE });
 }
 
 /** 00830 當天沒有行情（status = unavailable）的最新快照。 */
@@ -488,7 +524,7 @@ export function makeUnavailableStockMonitor(): StrategyMonitor {
   const stock = snapshot.stocks[1];
   stock.status = "unavailable";
   stock.decision_price = null;
-  stock.headline = "空頭 · 無法評估：今天沒有 00830 的開盤行情。";
+  stock.headline = "不動作：今天沒有 00830 的開盤行情。";
   stock.order = null;
   stock.path = [];
   stock.state = [];

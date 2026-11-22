@@ -58,10 +58,11 @@
 }
 
 .segment {
+  color: var(--color-text-muted);
   overflow-wrap: anywhere;
 }
 
-/* 買進紅、賣出綠（台股慣例）；不動作淡化。 */
+/* 有成交的片段：買進紅、賣出綠（台股慣例）。 */
 .segment[data-kind="buy"] {
   color: var(--color-profit);
 }
@@ -70,7 +71,8 @@
   color: var(--color-loss);
 }
 
-.segment[data-kind="idle"] {
+/* 全部不動作的日子（後端標示 idle）整列淡化。 */
+.summary[data-idle] .segment {
   color: var(--color-text-faint);
 }
 

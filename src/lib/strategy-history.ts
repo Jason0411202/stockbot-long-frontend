@@ -1,9 +1,16 @@
 /**
- * 策略監控的決策日期與歷史清單邏輯：前後一天、回到「跟隨最新」、狀態標籤、
- * 「不動作」日的判斷與記錄時間格式。純函式，不依賴 React。
+ * 策略監控的決策日期與歷史清單邏輯：前後一天、回到「跟隨最新」、下拉依月份分組、
+ * 清單摘要的買賣上色、處理進度標籤與記錄時間格式。純函式，不依賴 React。
  */
 
-import type { StrategyHistoryEntry, StrategyMonitorHistory } from "@/lib/api/strategy-types";
+import type {
+  StrategyHistoryAction,
+  StrategyHistoryEntry,
+  StrategyMonitorHistory,
+} from "@/lib/api/strategy-types";
+
+/** 「最近的決策」與輕量輪詢向後端要的筆數（只取最新 N 筆，完整清單另外讀取）。 */
+export const RECENT_DECISIONS_LIMIT = 30;
 
 /** 某決策日在清單中的前一天（更早）與後一天（更晚）；沒有時為 null。 */
 export interface DateNeighbours {
@@ -22,10 +29,9 @@ export function neighbourDates(entries: readonly StrategyHistoryEntry[], current
   return { older, newer };
 }
 
-/** 目前已知的最新決策日：清單最新日與「跟隨最新時正在顯示的快照日」中較晚者。 */
-export function knownLatestDate(history: StrategyMonitorHistory | undefined, followedDate = ""): string {
-  const newest = history?.newest_date ?? "";
-  return newest > followedDate ? newest : followedDate;
+/** 目前已知的最新決策日：清單回報的最新日與「跟隨最新時正在顯示的快照日」中較晚者。 */
+export function knownLatestDate(newestDate: string, followedDate = ""): string {
+  return newestDate > followedDate ? newestDate : followedDate;
 }
 
 /** 把使用者選的日期轉成選取狀態：選到已知最新一天時回到「跟隨最新」（空字串）。 */
@@ -39,31 +45,56 @@ export function shortDate(date: string): string {
   return match ? `${match[1]}/${match[2]}` : date;
 }
 
-/** 摘要中單一股票片段的性質：買進（含試單）、賣出、不動作，或無法判斷。 */
-export type SummaryKind = "buy" | "sell" | "idle" | "other";
+/** 日期下拉的一個月份群組（YYYY-MM）。 */
+export interface MonthGroup {
+  month: string;
+  entries: StrategyHistoryEntry[];
+}
 
-/** 把一行摘要（例如「00631L 多頭買進 1,234 股；00830 不動作」）拆成各檔片段並判斷性質。 */
-export function summarySegments(summary: string): { text: string; kind: SummaryKind }[] {
+/** 依相鄰的年月把清單分組（保留原順序），讓上千個決策日的下拉能以月份為單位瀏覽。 */
+export function groupByMonth(entries: readonly StrategyHistoryEntry[]): MonthGroup[] {
+  const groups: MonthGroup[] = [];
+  for (const entry of entries) {
+    const month = entry.decision_date.slice(0, 7);
+    const last = groups[groups.length - 1];
+    if (last && last.month === month) last.entries.push(entry);
+    else groups.push({ month, entries: [entry] });
+  }
+  return groups;
+}
+
+/** 清單摘要片段的上色依據：買進紅、賣出綠，其餘不上色。 */
+export type SummaryKind = "buy" | "sell" | "none";
+
+/** 摘要中的一個片段（通常是一檔股票的一句話）與其買賣性質。 */
+export interface SummaryPart {
+  text: string;
+  kind: SummaryKind;
+}
+
+/**
+ * 把摘要文字依分號拆成各檔片段（只做版面切分，不解讀文字內容），
+ * 片段提到哪一檔有成交（由 actions 的 stock_id 判斷）就依該筆買賣方向上色。
+ */
+export function summaryParts(summary: string, actions: readonly StrategyHistoryAction[] = []): SummaryPart[] {
   return summary
     .split(/[；;]/)
     .map((part) => part.trim())
     .filter(Boolean)
-    .map((text) => ({
-      text,
-      kind: text.includes("不動作")
-        ? "idle"
-        : text.includes("賣出")
-          ? "sell"
-          : text.includes("買進") || text.includes("試單")
-            ? "buy"
-            : "other",
-    }));
+    .map((text) => {
+      const action = actions.find((candidate) => text.includes(candidate.stock_id));
+      return { text, kind: action ? action.side : "none" };
+    });
 }
 
-/** 摘要是否所有股票都「不動作」（沒有任何買賣）。 */
-export function isIdleSummary(summary: string): boolean {
-  const segments = summarySegments(summary);
-  return segments.length > 0 && segments.every((segment) => segment.kind === "idle");
+/** 決策日清單的簽名（決策日數量與最新日）；改變代表有新決策日或清單被重建，需要重抓完整清單。 */
+export function historySignature(history: StrategyMonitorHistory | undefined): string {
+  return history ? `${historyTotal(history)}:${history.newest_date}` : "";
+}
+
+/** 決策日總數：用後端回報的 total（帶 limit 時 entries 只是一部分），缺少時退回已載入的筆數。 */
+export function historyTotal(history: StrategyMonitorHistory | undefined): number {
+  return history ? (history.total ?? history.entries.length) : 0;
 }
 
 /** 系統是否仍在回放歷史：已處理到的日期早於行情最新日。 */

@@ -6,13 +6,14 @@ import {
   LATEST_DATE,
   PROBE_DATE,
   makeEmptyReplayHistory,
+  makeLongStrategyMonitorHistory,
   makeReplayHistory,
   makeStrategyDefinition,
   makeStrategyMonitor,
   makeStrategyMonitorHistory,
   makeUnavailableStockMonitor,
 } from "../../e2e/strategy-fixture";
-import { isIdleSummary, isReplaying, summarySegments } from "./strategy-history";
+import { isReplaying, summaryParts } from "./strategy-history";
 import { buildPseudocodeRows } from "./strategy-path";
 
 /** 這份測試守住 e2e／本機 mock 使用的 fixture 確實遵守後端契約，避免前端只對著不合理的假資料通過。 */
@@ -36,17 +37,62 @@ describe("策略監控 fixture 符合後端契約", () => {
     });
   });
 
-  it("30 個決策日，清單由新到舊，首尾日期與處理進度一致", () => {
+  it("30 個決策日，清單由新到舊，首尾日期、total 與處理進度一致", () => {
     const history = makeStrategyMonitorHistory();
     expect(history.entries).toHaveLength(30);
+    expect(history.total).toBe(30);
     expect(history.entries.map((entry) => entry.decision_date)).toEqual([...HISTORY_DATES].reverse());
     expect(history.newest_date).toBe(LATEST_DATE);
     expect(history.oldest_date).toBe(HISTORY_DATES[0]);
     expect(history.last_processed_date).toBe(LATEST_DATE);
     expect(isReplaying(history)).toBe(false);
     // 有買賣的日子：10-12、10-26、11-09 的 00631L 一般買進，10-14 的 00830 試單，11-20 的 00830 停利出場。
-    expect(history.entries.filter((entry) => !isIdleSummary(entry.summary))).toHaveLength(5);
-    expect(history.entries.every((entry) => summarySegments(entry.summary).length === 2)).toBe(true);
+    expect(history.entries.filter((entry) => !entry.idle)).toHaveLength(5);
+    expect(history.entries.every((entry) => summaryParts(entry.summary).length === 2)).toBe(true);
+  });
+
+  it("清單的 idle 與 actions 對得上當天快照的成交委託（依追蹤順序）", () => {
+    for (const entry of makeStrategyMonitorHistory().entries) {
+      const orders = makeStrategyMonitor(entry.decision_date).stocks.flatMap((stock) =>
+        stock.order ? [{ stock_id: stock.stock_id, side: stock.order.side, rule: stock.order.rule }] : [],
+      );
+      expect(entry.actions).toEqual(orders);
+      expect(entry.idle).toBe(orders.length === 0);
+      // 摘要每個片段都提到一檔股票；有成交的片段依 actions 上色。
+      for (const part of summaryParts(entry.summary, entry.actions)) {
+        const action = entry.actions.find((candidate) => part.text.includes(candidate.stock_id));
+        expect(part.kind).toBe(action ? action.side : "none");
+      }
+    }
+    const stop = makeStrategyMonitorHistory().entries[0];
+    expect(stop.actions).toEqual([{ stock_id: "00830", side: "sell", rule: "sell.stop" }]);
+    expect(summaryParts(stop.summary, stop.actions).map((part) => part.kind)).toEqual(["none", "sell"]);
+  });
+
+  it("limit 只取最新 N 筆，total 與最新、最舊日期仍是全部的", () => {
+    const recent = makeStrategyMonitorHistory(5);
+    expect(recent.entries.map((entry) => entry.decision_date)).toEqual([...HISTORY_DATES].reverse().slice(0, 5));
+    expect(recent.total).toBe(30);
+    expect(recent.newest_date).toBe(LATEST_DATE);
+    expect(recent.oldest_date).toBe(HISTORY_DATES[0]);
+    expect(makeStrategyMonitorHistory(100).entries).toHaveLength(30);
+  });
+
+  it("長清單：1,800 筆由新到舊、日期不重複、前 30 筆就是真實決策日，limit 仍回報完整 total", () => {
+    const long = makeLongStrategyMonitorHistory();
+    expect(long.entries).toHaveLength(1800);
+    expect(long.total).toBe(1800);
+    const dates = long.entries.map((entry) => entry.decision_date);
+    expect(new Set(dates).size).toBe(1800);
+    expect([...dates].sort().reverse()).toEqual(dates);
+    expect(dates.slice(0, 30)).toEqual([...HISTORY_DATES].reverse());
+    expect(long.entries.slice(30).every((entry) => entry.idle && entry.actions.length === 0)).toBe(true);
+    expect(long.oldest_date).toBe(dates[1799]);
+
+    const recent = makeLongStrategyMonitorHistory(1800, 30);
+    expect(recent.entries).toHaveLength(30);
+    expect(recent.total).toBe(1800);
+    expect(recent.oldest_date).toBe(dates[1799]);
   });
 
   it("每一天的快照：schema 2、帳戶金額相符、路徑規則都在定義內、成交委託對得上路徑與帳戶", () => {
@@ -71,9 +117,14 @@ describe("策略監控 fixture 符合後端契約", () => {
         }
         // 同一條規則在路徑中只出現一次。
         expect(new Set(stock.path.map((step) => step.line)).size).toBe(stock.path.length);
+        // headline 不帶市況前綴：成交時是規則說明，沒成交時是「不動作：原因」。
+        expect(stock.headline).not.toMatch(/^(多頭|空頭)\s*·/);
+        if (!stock.order) expect(stock.headline.startsWith("不動作：")).toBe(true);
         if (stock.order) {
           const fired = stock.path.find((step) => step.line === stock.order!.rule);
           expect(fired?.status).toBe("yes");
+          expect(Number.isInteger(stock.order.tier) && stock.order.tier >= 0 && stock.order.tier <= 6).toBe(true);
+          expect(stock.order.tag).not.toBe("");
           expect(stock.order.amount).toBeCloseTo(stock.order.shares * stock.order.price, 2);
           expect(stock.order.price).toBe(stock.decision_price);
         }
@@ -125,8 +176,13 @@ describe("策略監控 fixture 符合後端契約", () => {
     expect(isReplaying(replay)).toBe(true);
     expect(replay.entries.every((entry) => entry.decision_date <= "2026-10-30")).toBe(true);
 
+    expect(replay.total).toBe(replay.entries.length);
+    expect(makeReplayHistory("2026-10-30", 3).entries).toHaveLength(3);
+    expect(makeReplayHistory("2026-10-30", 3).total).toBe(replay.total);
+
     const empty = makeEmptyReplayHistory();
     expect(empty.entries).toEqual([]);
+    expect(empty.total).toBe(0);
     expect(isReplaying(empty)).toBe(true);
 
     const unavailable = makeUnavailableStockMonitor();

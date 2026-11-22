@@ -50,8 +50,8 @@ const LINES: StrategyLine[] = [
   { depth: 0, id: "", text: "一行沒有 id 的頂層說明" },
 ];
 
-const STOP_ORDER: StrategyOrder = { side: "sell", rule: "sell.stop", shares: 100, price: 20, amount: 2000 };
-const BUY_ORDER: StrategyOrder = { side: "buy", rule: "buy.bull.regular", shares: 10, price: 100, amount: 1000 };
+const STOP_ORDER: StrategyOrder = { side: "sell", rule: "sell.stop", tag: "stop:bear", tier: 0, shares: 100, price: 20, amount: 2000 };
+const BUY_ORDER: StrategyOrder = { side: "buy", rule: "buy.bull.regular", tag: "buy:bull", tier: 0, shares: 10, price: 100, amount: 1000 };
 
 describe("markOf / findStep", () => {
   const a = stock("A", [["x", "yes"], ["y", "no"], ["z", "skip"]]);
@@ -192,7 +192,12 @@ describe("alignState", () => {
 });
 
 describe("stripRegimePrefix", () => {
-  it("去掉開頭的「多頭 · 」「空頭 · 」，其他文字不動", () => {
+  it("後端的 headline 已不帶市況前綴，原樣保留", () => {
+    expect(stripRegimePrefix("不動作：距上次一般買進 11 天，還沒滿 12 天。")).toBe("不動作：距上次一般買進 11 天，還沒滿 12 天。");
+    expect(stripRegimePrefix("空頭試單第 1 階：開盤 21.40。")).toBe("空頭試單第 1 階：開盤 21.40。");
+  });
+
+  it("仍容忍舊版回應開頭的「多頭 · 」「空頭 · 」，其他文字不動", () => {
     expect(stripRegimePrefix("多頭 · 不動作：還沒滿 12 天。")).toBe("不動作：還沒滿 12 天。");
     expect(stripRegimePrefix("空頭 · 空頭停利出場：開盤 20.35。")).toBe("空頭停利出場：開盤 20.35。");
     expect(stripRegimePrefix("多頭一般買進：開盤 103.80。")).toBe("多頭一般買進：開盤 103.80。");

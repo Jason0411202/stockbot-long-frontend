@@ -56,12 +56,12 @@ export interface StrategyStep {
   detail: string;
 }
 
-/** 當天實際成交的委託；rule 是觸發它的虛擬碼行 id。 */
+/** 當天實際成交的委託；rule 是觸發它的虛擬碼行 id，tag 是回測標籤，tier 是試單階數（非試單為 0）。 */
 export interface StrategyOrder {
   side: "buy" | "sell";
   rule: string;
-  tag?: string;
-  tier?: number;
+  tag: string;
+  tier: number;
   shares: number;
   price: number;
   amount: number;
@@ -75,7 +75,7 @@ export interface StrategyStateItem {
   note: string;
 }
 
-/** 單一股票在某決策日的結果。 */
+/** 單一股票在某決策日的結果；headline 是成交規則的說明或「不動作：第一個決定性原因」，不含市況前綴。 */
 export interface StrategyMonitorStock {
   stock_id: string;
   status: "evaluated" | "unavailable";
@@ -108,17 +108,27 @@ export interface StrategyMonitor {
   stocks: StrategyMonitorStock[];
 }
 
-/** 決策日清單的一筆（summary 是後端組好的一行摘要）。 */
+/** 決策日清單中的一筆成交動作（哪一檔、買或賣、由哪條規則觸發）。 */
+export interface StrategyHistoryAction {
+  stock_id: string;
+  side: "buy" | "sell";
+  rule: string;
+}
+
+/** 決策日清單的一筆：summary 只用來顯示；是否不動作看 idle，成交內容看 actions。 */
 export interface StrategyHistoryEntry {
   decision_date: string;
   execution_mode: "live" | "catchup";
   recorded_at: string;
   summary: string;
+  idle: boolean;
+  actions: StrategyHistoryAction[];
 }
 
-/** GET /api/get_strategy_monitor_history 的回應；entries 由新到舊。 */
+/** GET /api/get_strategy_monitor_history[?limit=N] 的回應；entries 由新到舊，帶 limit 時只有最新 N 筆，total 為全部筆數。 */
 export interface StrategyMonitorHistory {
   entries: StrategyHistoryEntry[];
+  total: number;
   oldest_date: string;
   newest_date: string;
   last_processed_date: string;

@@ -3,7 +3,12 @@ import { describe, expect, it } from "vitest";
 import { ApiError } from "@/lib/api/client";
 import type { StrategyMonitor } from "@/lib/api/strategy-types";
 
-import { classifySnapshot, MONITOR_UNAVAILABLE_CODE, SUPPORTED_SCHEMA_VERSION } from "./strategy-monitor";
+import {
+  classifySnapshot,
+  HISTORY_NOT_FOUND_CODE,
+  MONITOR_UNAVAILABLE_CODE,
+  SUPPORTED_SCHEMA_VERSION,
+} from "./strategy-monitor";
 
 function snapshot(overrides: Partial<StrategyMonitor> = {}): StrategyMonitor {
   return {
@@ -54,10 +59,18 @@ describe("classifySnapshot", () => {
     expect(classifySnapshot({ error: new ApiError("後端回應 503", 503, "other_code") }, "")).toEqual({ kind: "error" });
   });
 
-  it("指定日期的 404 是該日沒有紀錄；沒指定日期的 404 是一般錯誤", () => {
-    const missing = new ApiError("後端回應 404", 404, "strategy_history_not_found");
+  it("指定日期的 404 加上 strategy_history_not_found 才是該日沒有紀錄；沒指定日期時是一般錯誤", () => {
+    const missing = new ApiError("後端回應 404", 404, HISTORY_NOT_FOUND_CODE);
     expect(classifySnapshot({ error: missing }, "2026-10-14")).toEqual({ kind: "notFound", date: "2026-10-14" });
     expect(classifySnapshot({ error: missing }, "")).toEqual({ kind: "error" });
+  });
+
+  it("沒有代碼的 404（路由不存在）與 400 invalid_decision_date 都是一般錯誤，不說成沒有紀錄", () => {
+    expect(classifySnapshot({ error: new ApiError("後端回應 404", 404) }, "2026-10-14")).toEqual({ kind: "error" });
+    expect(classifySnapshot({ error: new ApiError("後端回應 404", 404, "not_found") }, "2026-10-14")).toEqual({ kind: "error" });
+    expect(classifySnapshot({ error: new ApiError("後端回應 400", 400, "invalid_decision_date") }, "2026-13-99")).toEqual({
+      kind: "error",
+    });
   });
 
   it("其他錯誤是一般錯誤；沒有快照也沒有錯誤就是載入中", () => {
