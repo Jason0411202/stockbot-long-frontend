@@ -117,6 +117,9 @@ describe("策略監控 fixture 符合後端契約", () => {
         }
         // 同一條規則在路徑中只出現一次。
         expect(new Set(stock.path.map((step) => step.line)).size).toBe(stock.path.length);
+        // 文字裡不放金額（前端的金額倍率只縮放數值欄位，縮放不了文字）。
+        const texts = [stock.headline, ...stock.path.map((step) => step.detail), ...stock.state.flatMap((item) => [item.value, item.note])];
+        expect(texts.filter((text) => text.includes("$"))).toEqual([]);
         // headline 不帶市況前綴：成交時是規則說明，沒成交時是「不動作：原因」。
         expect(stock.headline).not.toMatch(/^(多頭|空頭)\s*·/);
         if (!stock.order) expect(stock.headline.startsWith("不動作：")).toBe(true);

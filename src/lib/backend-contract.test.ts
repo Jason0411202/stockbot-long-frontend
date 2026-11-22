@@ -1,7 +1,7 @@
 /**
  * 契約測試：用後端依真實行情、由實際 formatter 產生的輸出核對前端。
  * e2e/backend-contract/ 的三個 JSON 是從 stockbot-long-backend 的 internal/dto/testdata/ 原封複製的
- * （來源 commit 127593c）；後端改版後重新複製，這份測試與 e2e/backend-contract.spec.ts 會指出前端該跟著改的地方。
+ * （來源 commit b1d5393）；後端改版後重新複製，這份測試與 e2e/backend-contract.spec.ts 會指出前端該跟著改的地方。
  */
 
 import { readFileSync } from "node:fs";
@@ -200,6 +200,32 @@ describe("真實輸出的跨欄位一致性", () => {
     expect(rows.every((row) => row.cells.every((cell) => cell !== undefined))).toBe(true);
   });
 
+  it("金額不放進文字：說明、狀態、headline、定義與共用設定都沒有貨幣符號（前端的金額倍率無法縮放文字）", () => {
+    const monitorTexts = monitor.stocks.flatMap((stock) => [
+      stock.headline,
+      ...stock.path.map((step) => step.detail),
+      ...stock.state.flatMap((item) => [item.value, item.note]),
+    ]);
+    const definitionTexts = [
+      ...definition.intro,
+      ...definition.lines.map((line) => line.text),
+      ...definition.params.flatMap((param) => [...param.values, param.note ?? ""]),
+      ...definition.shared.flatMap((item) => [item.label, item.value]),
+      ...definition.glossary.flatMap((entry) => [entry.term, entry.meaning]),
+    ];
+    expect([...monitorTexts, ...definitionTexts].filter((text) => text.includes("$"))).toEqual([]);
+    expect(definition.shared.find((item) => item.label === "起始資金")?.value).toBe("一次投入，之後不再加碼");
+  });
+
+  it("記錄時間：live 的決策記在決策日當天，回放的決策記在決策日之後", () => {
+    expect(monitor.execution_mode).toBe("live");
+    expect(monitor.recorded_at.slice(0, 10)).toBe(monitor.decision_date);
+    for (const entry of history.entries) {
+      expect(entry.recorded_at.slice(0, 10) >= entry.decision_date).toBe(true);
+      if (entry.execution_mode === "live") expect(entry.recorded_at.slice(0, 10)).toBe(entry.decision_date);
+    }
+  });
+
   it("清單：由新到舊、idle 與 actions 一致、total 不小於筆數、日期與進度合理", () => {
     const dates = history.entries.map((entry) => entry.decision_date);
     expect([...dates].sort().reverse()).toEqual(dates);
@@ -243,7 +269,7 @@ describe("前端對真實輸出的處理", () => {
     expect(statusPill(history)).toEqual({ tone: "ok", text: "已處理到 2026-11-18" });
     expect(historyTotal(history)).toBe(1837);
     expect(historySignature(history)).toBe("1837:2026-11-18");
-    expect(formatRecordedAt(monitor.recorded_at)).toBe("11/20 09:15");
+    expect(formatRecordedAt(monitor.recorded_at)).toBe("11/18 09:15");
   });
 
   it("清單摘要依 actions 上色：買進、賣出各一，沒成交的檔不上色", () => {
@@ -290,7 +316,7 @@ describe("前端對真實輸出的處理", () => {
     expect(rule("buy.bear.regular").fired).toBe("buy");
     expect(rule("buy.bear.regular").marks.map((mark) => mark.fired)).toEqual([null, "buy"]);
     expect(action("用剩餘現金的 2% 買進。")).toMatchObject({ reached: true, fired: "buy" });
-    expect(rule("buy.bear.regular").details).toEqual([{ stockId: "00830", text: "買進 250 股（$18,138）" }]);
+    expect(rule("buy.bear.regular").details).toEqual([{ stockId: "00830", text: "買進 250 股" }]);
 
     // 限制規則沒有任何一檔觸發：整組變暗；沒走到的路徑（00631L 沒有 limits 項目）顯示為略過。
     for (const id of ["limits.cap", "limits.target", "limits.daily", "limits.min"]) {

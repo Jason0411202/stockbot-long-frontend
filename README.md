@@ -120,7 +120,8 @@ npm run build         # 正式 build（不需後端在線）
 ```
 
 - 單元測試聚焦純邏輯：彙總計算、圖表資料合併／過濾、格式化、API client 錯誤處理，以及策略監控的虛擬碼標記與淡化判斷、日期前後切換、處理進度標籤、快照狀態判斷；另有一支檢查 mock 資料遵守後端契約（帳戶金額加總、路徑規則都在定義內等）。
-- `e2e/strategy-monitor.spec.ts` 以 `page.route` 模擬全部策略監控 API（資料在 [`e2e/strategy-fixture.ts`](e2e/strategy-fixture.ts)），不需要後端；涵蓋各區塊、標記與淡化、股票篩選、日期切換、回放中、503／404／版本不相容／讀取失敗、金額倍率與手機版無溢位。設定環境變數 `STRATEGY_SHOTS_DIR` 可把桌機、手機與 503 狀態的全頁截圖另存成 PNG。
+- `e2e/strategy-monitor.spec.ts` 以 `page.route` 模擬全部策略監控 API（資料在 [`e2e/strategy-fixture.ts`](e2e/strategy-fixture.ts)），不需要後端；涵蓋各區塊、標記與淡化、股票篩選、日期切換、回放中、503／404／版本不相容／讀取失敗、金額倍率與手機版無溢位。設定環境變數 `STRATEGY_SHOTS_DIR` 可把桌機、手機、503 狀態與後端真實輸出（`desktop-real.png`）的全頁截圖另存成 PNG。
+- **後端契約核對**：[`e2e/backend-contract/`](e2e/backend-contract/) 放後端依真實行情、由實際 formatter 產生的三個 JSON（策略定義、決策快照 v2、決策日清單），從後端的 `internal/dto/testdata/` 原封複製。`src/lib/backend-contract.test.ts` 以 [`strategy-guards.ts`](src/lib/api/strategy-guards.ts) 逐欄核對型別（嚴格：欄位不多也不少）、做跨欄位一致性檢查，並確認「文字裡不放金額」（金額倍率無法縮放文字）；`e2e/backend-contract.spec.ts` 以這三個原檔回應，確認頁面能完整渲染、沒有不相容或錯誤狀態。後端改版或重新產生 fixture 後，把三個檔案重新複製進來再跑這兩支測試，它們會指出前端要跟著改的地方。
 - `e2e/smoke.spec.ts` 走訪其餘頁面、驗證圖表渲染與時間範圍切換、檢查無 JS 例外與手機寬度無溢位；需要後端可連線（可用上面的 mock 後端）。
 - 首次跑 E2E 前需安裝瀏覽器：`npx playwright install chromium`。
 
@@ -139,7 +140,7 @@ src/
 ├─ hooks/               # SWR 資料抓取 hooks
 ├─ lib/                 # api/（client、types、strategy-types、endpoints）、format、summary、chart-data、strategy-*（策略監控純邏輯）
 └─ styles/              # design tokens、typography
-e2e/                    # Playwright 測試與策略監控 mock 資料
+e2e/                    # Playwright 測試、策略監控 mock 資料與後端契約 fixture（backend-contract/）
 scripts/                # 本機 mock 後端
 ```
 

@@ -3,7 +3,7 @@
     {
       "decision_date": "2026-11-18",
       "execution_mode": "live",
-      "recorded_at": "2026-11-20T01:15:03Z",
+      "recorded_at": "2026-11-18T01:15:03Z",
       "summary": "00631L 不動作；00830 空頭買進 250 股",
       "idle": false,
       "actions": [
@@ -17,7 +17,7 @@
     {
       "decision_date": "2026-11-17",
       "execution_mode": "catchup",
-      "recorded_at": "2026-11-20T01:15:03Z",
+      "recorded_at": "2026-11-18T01:15:03Z",
       "summary": "00631L 空頭停利賣出 2,861 股；00830 空頭試單第 3 階 1,241 股",
       "idle": false,
       "actions": [
@@ -36,7 +36,7 @@
     {
       "decision_date": "2026-11-16",
       "execution_mode": "catchup",
-      "recorded_at": "2026-11-20T01:15:03Z",
+      "recorded_at": "2026-11-18T01:15:03Z",
       "summary": "00631L 不動作；00830 空頭試單第 2 階 956 股",
       "idle": false,
       "actions": [
@@ -50,7 +50,7 @@
     {
       "decision_date": "2026-11-13",
       "execution_mode": "catchup",
-      "recorded_at": "2026-11-20T01:15:03Z",
+      "recorded_at": "2026-11-18T01:15:03Z",
       "summary": "00631L 不動作；00830 不動作",
       "idle": true,
       "actions": []
@@ -58,7 +58,7 @@
     {
       "decision_date": "2026-11-12",
       "execution_mode": "catchup",
-      "recorded_at": "2026-11-20T01:15:03Z",
+      "recorded_at": "2026-11-18T01:15:03Z",
       "summary": "00631L 不動作；00830 不動作",
       "idle": true,
       "actions": []
@@ -66,7 +66,7 @@
     {
       "decision_date": "2026-11-11",
       "execution_mode": "catchup",
-      "recorded_at": "2026-11-20T01:15:03Z",
+      "recorded_at": "2026-11-18T01:15:03Z",
       "summary": "00631L 不動作；00830 不動作",
       "idle": true,
       "actions": []
@@ -74,7 +74,7 @@
     {
       "decision_date": "2026-11-10",
       "execution_mode": "catchup",
-      "recorded_at": "2026-11-20T01:15:03Z",
+      "recorded_at": "2026-11-18T01:15:03Z",
       "summary": "00631L 不動作；00830 不動作",
       "idle": true,
       "actions": []

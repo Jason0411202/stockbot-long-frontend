@@ -87,7 +87,7 @@ test("後端真實輸出：頁面完整渲染，沒有不相容或錯誤狀態",
 
   // 今天做了什麼：帳戶總覽與兩張決策卡。
   await expect(page.getByRole("heading", { level: 2, name: "今天做了什麼" })).toBeVisible();
-  await expect(page.locator("#today")).toContainText("2026-11-18 開盤決策 · 指標用到 2026-11-17 收盤 · 記錄於 11/20 09:15（台北）");
+  await expect(page.locator("#today")).toContainText("2026-11-18 開盤決策 · 指標用到 2026-11-17 收盤 · 記錄於 11/18 09:15（台北）");
   const account = page.getByLabel("帳戶總覽");
   await expect(account).toContainText(twd(1065361.85));
   await expect(account).toContainText(`${twd(905969.5)}→${twd(887832)}`);
@@ -124,7 +124,8 @@ test("後端真實輸出：頁面完整渲染，沒有不相容或錯誤狀態",
   await expect(rule(page, "buy.bear.blocked").getByRole("img", { name: "00830：不成立" })).toBeVisible();
   const regular = rule(page, "buy.bear.regular");
   await expect(regular.getByRole("img", { name: "00830：成立" })).toHaveAttribute("data-fired", "buy");
-  await expect(regular).toContainText("買進 250 股（$18,138）");
+  await expect(regular).toContainText("買進 250 股");
+  await expect(regular).not.toContainText("$");
   await expect(page.locator("#pseudocode li[data-action][data-fired='buy']")).toHaveText("用剩餘現金的 2% 買進。");
   await expect(rule(page, "buy.bear.probe")).toContainText("跌深 27.9% 在第 2 階，這段空頭已試到第 3 階，沒有新的一階");
   // 沒有任何一檔走到的規則變暗；有走到的（含標題）維持明亮。
@@ -142,7 +143,9 @@ test("後端真實輸出：頁面完整渲染，沒有不相容或錯誤狀態",
   await expect(params.getByRole("row", { name: "停利幅度（多頭／空頭） 18%／16% 16%／8.5%", exact: true })).toBeVisible();
   await expect(params.getByRole("row", { name: /^六階跌深門檻/ })).toContainText("12%、20%、28%、36%、44%、55%");
   await expect(params.getByRole("row", { name: /^空頭持股上限/ })).toContainText("00631L 與多頭上限相同，所以不會減碼");
-  await expect(page.getByText("$100,000（一次投入，不再加碼）")).toBeVisible();
+  await expect(page.getByText("一次投入，之後不再加碼")).toBeVisible();
+  // 虛擬碼、參數、狀態區的文字都不含金額符號：金額只出現在帳戶與委託，倍率才能一起縮放。
+  for (const id of ["pseudocode", "params", "state"]) await expect(page.locator(`#${id}`)).not.toContainText("$");
 
   // 目前狀態：八個項目跨股票對齊。
   const state = page.getByRole("table", { name: "決策後各檔的目前狀態" });
@@ -178,6 +181,28 @@ test("後端真實輸出：頁面完整渲染，沒有不相容或錯誤狀態",
   await expect(rows).toHaveCount(7);
   await expect(rows.last().locator("[data-idle]")).toHaveCount(1);
   expect(errors).toEqual([]);
+});
+
+test("後端真實輸出：全域金額倍率一起放大帳戶與委託，文字裡沒有殘留的未縮放金額", async ({ page }) => {
+  await mockRealBackend(page);
+  await page.goto("/strategy_monitor");
+  await expect(card(page, "00830")).toBeVisible();
+
+  await page.getByRole("button", { name: /金額.*1×/ }).click();
+  const settings = page.getByRole("dialog", { name: "金額縮放倍率" });
+  await settings.getByLabel("手動設定倍率", { exact: true }).fill("10");
+  await settings.getByRole("button", { name: "套用", exact: true }).click();
+  await expect(settings.getByRole("status")).toContainText("已套用 10×");
+  await settings.getByRole("button", { name: "關閉設定" }).click();
+
+  const chip = card(page, "00830").locator('[data-side="buy"]');
+  await expect(page.getByLabel("帳戶總覽")).toContainText(twd(1065361.85, 10));
+  await expect(chip).toContainText(`@ 72.55 = ${twd(18137.5, 10)}`);
+  // 股數與價格不縮放；後端文字裡沒有金額，所以頁面上不會同時出現放大前後兩種金額。
+  await expect(chip).toContainText("買進 250 股");
+  await expect(rule(page, "buy.bear.regular")).toContainText("買進 250 股");
+  await expect(page.locator("#today")).not.toContainText(twd(18137.5));
+  for (const id of ["pseudocode", "params", "state"]) await expect(page.locator(`#${id}`)).not.toContainText("$");
 });
 
 test("後端真實輸出：手機寬度沒有水平溢位，往回選到沒有快照的日期有清楚說明", async ({ page }) => {

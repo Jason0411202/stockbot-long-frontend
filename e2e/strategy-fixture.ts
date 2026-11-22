@@ -93,7 +93,7 @@ export const strategyDefinitionFixture: StrategyDefinition = {
     { label: "多頭持股上限", value: "資產的 60%" },
     { label: "單日單檔最多買", value: "資產的 15%" },
     { label: "每筆至少", value: "資產的 0.5%" },
-    { label: "起始資金", value: "$100,000（一次投入，不再加碼）" },
+    { label: "起始資金", value: "一次投入，之後不再加碼" },
   ],
   glossary: [
     { term: "資產", meaning: "現金加上所有持股的市值，用今天的開盤價算。" },

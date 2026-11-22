@@ -3,7 +3,7 @@
   "strategy_version": "9f2c1ab:5d0e7b3c91a4",
   "decision_date": "2026-11-18",
   "indicator_date": "2026-11-17",
-  "recorded_at": "2026-11-20T01:15:03Z",
+  "recorded_at": "2026-11-18T01:15:03Z",
   "execution_mode": "live",
   "decision_price_basis": "open",
   "account": {
@@ -197,7 +197,7 @@
         {
           "line": "buy.bear.regular",
           "status": "yes",
-          "detail": "買進 250 股（$18,138）"
+          "detail": "買進 250 股"
         },
         {
           "line": "limits.cap",
