@@ -38,10 +38,11 @@
   background: var(--color-bg-elevated);
 }
 
+/* 錯誤用警示色（琥珀），不用漲跌的紅綠，避免錯誤被讀成損益。 */
 .message[data-tone="error"] {
-  border-color: var(--color-loss);
+  border-color: var(--color-warn-border);
   border-style: solid;
-  background: var(--color-loss-soft);
+  background: var(--color-warn-soft);
 }
 
 .messageTitle {
@@ -50,7 +51,7 @@
 }
 
 .message[data-tone="error"] .messageTitle {
-  color: var(--color-loss);
+  color: var(--color-warn);
 }
 
 .messageDesc {

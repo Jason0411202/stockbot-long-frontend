@@ -35,9 +35,10 @@
   --color-fail: oklch(66% 0.2 26); /* 未過 / 風險 (紅) */
   --color-fail-soft: oklch(66% 0.2 26 / 0.14);
 
-  /* ── Warn（回放中、需留意但非錯誤） ── */
+  /* ── Warn（回放中、錯誤與需留意的提示；刻意避開漲跌的紅綠，不會被讀成損益） ── */
   --color-warn: oklch(82% 0.12 85);
   --color-warn-soft: oklch(82% 0.12 85 / 0.14);
+  --color-warn-border: oklch(82% 0.12 85 / 0.45);
 
   /* ── Chart series ── */
   --color-chart-line: oklch(72% 0.13 230);
