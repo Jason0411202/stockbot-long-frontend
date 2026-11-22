@@ -3,6 +3,10 @@ import Link from "next/link";
 import { LatestPerformance } from "@/components/performance/LatestPerformance";
 import styles from "./home.module.css";
 
+/** 首頁說明文字；寫成單行字串，避免 JSX 換行在中文標點後多出空白。 */
+const HERO_LEAD =
+  "牛熊階梯策略：多頭分批買進、從高點回落就整檔停利，空頭只做小額買進，跌到新的一階才試單。下方是最新績效快照——模擬帳本總權益、資產配置，以及對照「買進持有」的全期回測。每天為什麼買賣請見「策略監控」，隨時間變化的走勢請見「歷史策略績效」。";
+
 const FEATURES = [
   {
     href: "/unrealized_gains_losses",
@@ -46,12 +50,7 @@ export default function HomePage() {
           <br />
           <span className={styles.titleAccent}>模擬交易系統</span>
         </h1>
-        <p className={styles.lead}>
-          牛熊階梯策略：多頭分批買進、從高點回落就整檔停利，空頭只做小額買進，
-          跌到新的一階才試單。下方是最新績效快照——模擬帳本總權益、資產配置，
-          以及對照「買進持有」的全期回測。每天為什麼買賣請見「策略監控」，
-          隨時間變化的走勢請見「歷史策略績效」。
-        </p>
+        <p className={styles.lead}>{HERO_LEAD}</p>
       </section>
 
       <section aria-label="最新策略績效" className={styles.snapshot}>
