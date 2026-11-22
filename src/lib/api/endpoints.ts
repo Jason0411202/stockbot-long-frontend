@@ -3,7 +3,6 @@
 import { apiGet } from "./client";
 import type { StrategyMonitor, StrategyMonitorHistory } from "./strategy-types";
 import type {
-  LiveEquityPoint,
   PerformanceHistoryPoint,
   PerformanceSummary,
   RealizedGainLoss,
@@ -18,7 +17,6 @@ export const ENDPOINTS = {
   statistics: "/api/get_stock_statistic_data",
   history: "/api/get_stock_history_data",
   performance: "/api/get_performance_summary",
-  equityHistory: "/api/get_equity_history",
   performanceHistory: "/api/get_performance_history",
   strategyMonitor: "/api/get_strategy_monitor",
   strategyMonitorHistory: "/api/get_strategy_monitor_history",
@@ -64,18 +62,11 @@ export function getStockHistory(
   return apiGet<StockHistoryPoint[]>(`${ENDPOINTS.history}?${query.toString()}`, signal);
 }
 
-/** 取得策略績效摘要（本金明細 + 模擬帳本現況 + 回測 scorecard）。 */
+/** 取得策略績效摘要（本金明細 + 模擬帳本現況 + 全期回測對照）。 */
 export function getPerformanceSummary(
   signal?: AbortSignal,
 ): Promise<PerformanceSummary> {
   return apiGet<PerformanceSummary>(ENDPOINTS.performance, signal);
-}
-
-/** 取得模擬帳本每日權益歷史（真實帳戶總權益時間序列，供歷史權益折線圖）。 */
-export function getEquityHistory(
-  signal?: AbortSignal,
-): Promise<LiveEquityPoint[]> {
-  return apiGet<LiveEquityPoint[]>(ENDPOINTS.equityHistory, signal);
 }
 
 /**

@@ -8,13 +8,12 @@ import { usePerformanceSummary } from "@/hooks/usePerformance";
 import { AssetAllocation } from "./AssetAllocation";
 import { CapitalBreakdown } from "./CapitalBreakdown";
 import { EquityOverview } from "./EquityOverview";
-import { RobustnessScorecard } from "./RobustnessScorecard";
 import { StrategyVsBenchmark } from "./StrategyVsBenchmark";
 import { TradeStats } from "./TradeStats";
 import styles from "./performance.module.css";
 
 /**
- * 總覽頁的「最新策略績效」快照：模擬帳本現況 → 資產配置 → 回測對照 → 穩健性 → 資金與交易明細。
+ * 總覽頁的「最新策略績效」快照：模擬帳本現況 → 資產配置 → 回測對照 → 資金與交易明細。
  * 只呈現「當前最新」狀態；隨時間變化的歷史走勢請見「歷史策略績效」。
  */
 export function LatestPerformance() {
@@ -69,14 +68,6 @@ export function LatestPerformance() {
             <StrategyVsBenchmark backtest={backtest} />
           </section>
 
-          <section className={styles.section} aria-label="穩健性檢驗">
-            <div className={styles.sectionHead}>
-              <h2 className={styles.sectionTitle}>穩健性檢驗</h2>
-              <span className={styles.sectionMeta}>Walk-Forward Scorecard</span>
-            </div>
-            <RobustnessScorecard score={backtest.walk_forward} />
-          </section>
-
           <section className={styles.section} aria-label="資金與帳本">
             <div className={styles.sectionHead}>
               <h2 className={styles.sectionTitle}>資金與帳本</h2>
@@ -86,7 +77,7 @@ export function LatestPerformance() {
 
           <section className={styles.section} aria-label="交易統計">
             <div className={styles.sectionHead}>
-              <h2 className={styles.sectionTitle}>交易與多視窗統計</h2>
+              <h2 className={styles.sectionTitle}>交易統計</h2>
             </div>
             <TradeStats backtest={backtest} />
           </section>
@@ -101,7 +92,7 @@ export function LatestPerformance() {
           </section>
           <p className={styles.emptyBacktest}>
             回測指標尚未就緒——可能是歷史資料量不足，或追蹤標的剛調整。
-            待資料齊備後，此處會顯示策略與買進持有的全期對照與穩健性 scorecard。
+            待資料齊備後，此處會顯示策略與買進持有的全期對照。
           </p>
         </>
       )}

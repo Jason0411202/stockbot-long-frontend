@@ -23,6 +23,12 @@ const FEATURES = [
     tag: "Watchlist",
   },
   {
+    href: "/strategy_monitor",
+    title: "策略監控",
+    desc: "用虛擬碼逐條看每天為什麼買、為什麼賣，以及各檔的參數與目前狀態。",
+    tag: "Strategy",
+  },
+  {
     href: "/performance",
     title: "歷史策略績效",
     desc: "以時間軸折線圖呈現模擬帳本每日權益與回測權益曲線。",
@@ -41,9 +47,10 @@ export default function HomePage() {
           <span className={styles.titleAccent}>模擬交易系統</span>
         </h1>
         <p className={styles.lead}>
-          牛熊 regime 感知的逢低加碼策略。下方為最新策略績效快照——模擬帳本總權益、
-          資產配置，以及對照「買進持有」的全期回測與多視窗 walk-forward
-          穩健性檢驗。想看隨時間變化的走勢，請見「歷史策略績效」。
+          牛熊階梯策略：多頭分批買進、從高點回落就整檔停利，空頭只做小額買進，
+          跌到新的一階才試單。下方是最新績效快照——模擬帳本總權益、資產配置，
+          以及對照「買進持有」的全期回測。每天為什麼買賣請見「策略監控」，
+          隨時間變化的走勢請見「歷史策略績效」。
         </p>
       </section>
 

@@ -29,7 +29,7 @@
   --color-loss-soft: oklch(72% 0.16 152 / 0.14);
   --color-neutral: var(--color-text-muted);
 
-  /* ── Pass / Fail（穩健性 scorecard 的「通過 / 未過」語意，與漲跌無關） ── */
+  /* ── Pass / Fail（「通過 / 未過」語意，與漲跌無關） ── */
   --color-pass: oklch(74% 0.16 152); /* 通過 (綠) */
   --color-pass-soft: oklch(74% 0.16 152 / 0.14);
   --color-fail: oklch(66% 0.2 26); /* 未過 / 風險 (紅) */
