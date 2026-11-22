@@ -56,7 +56,7 @@ npm run mock:backend                                       # 啟動 mock 後端 
 NEXT_PUBLIC_BACKEND_URL=http://localhost:8787 npm run dev  # 另一個終端機，前端指向 mock
 ```
 
-`MOCK_STATE=unavailable` 讓策略監控回 503（尚無決策），`MOCK_STATE=replay` 模擬系統回放中（只處理到 2026-10-30）。需要 Node 22.6 以上（`--experimental-strip-types`；Node 24 預設即支援）。
+`MOCK_STATE=unavailable` 讓策略監控回 503（尚無決策），`MOCK_STATE=replay` 模擬系統回放中（只處理到 2026-10-30），`MOCK_STATE=long` 讓決策日清單有 1,800 筆（完整跑過歷史後的規模）。需要 Node 22.6 以上（`--experimental-strip-types`；Node 24 預設即支援）。
 
 ## 頁面與路由
 
@@ -84,7 +84,7 @@ API client 集中在 [`src/lib/api/`](src/lib/api/)；型別 [`types.ts`](src/li
 | `getPerformanceHistory()` | `GET /api/get_performance_history` |
 | `getStrategyDefinition()` | `GET /api/get_strategy_definition`（策略虛擬碼、參數表、共用設定、名詞；隨後端設定產生） |
 | `getStrategyMonitor(date?)` | `GET /api/get_strategy_monitor?date=YYYY-MM-DD`（省略日期為最新決策；`schema_version` 2） |
-| `getStrategyMonitorHistory()` | `GET /api/get_strategy_monitor_history`（決策日清單由新到舊、已處理到哪天、行情到哪天） |
+| `getStrategyMonitorHistory({ limit? })` | `GET /api/get_strategy_monitor_history[?limit=N]`（決策日清單由新到舊，每筆帶 `summary`、`idle`、`actions`；`total` 為全部筆數；帶 `limit` 只回最新 N 筆；另有已處理到哪天、行情到哪天） |
 
 > 後端詳見 <https://github.com/Jason0411202/stockbot-long-backend>（`docs/api.md`）。
 
@@ -97,14 +97,16 @@ API client 集中在 [`src/lib/api/`](src/lib/api/)；型別 [`types.ts`](src/li
 3. **交易策略（虛擬碼）**：依縮排列出規則，每條規則右側標出各檔的 ✓ 成立／✗ 不成立／— 略過，下方以小字列出原因；觸發委託的規則上色，當天沒有任何股票走到的規則變暗；可用股票篩選只看單一檔。
 4. **參數設定**：每檔一欄的參數表，加上兩檔共用的設定。
 5. **目前狀態**：決策後各檔的持股、停利線、冷卻等，同一項目跨股票對齊成一列。
-6. **最近的決策**：每個決策日一行摘要，預設收起「全部不動作」的日子，點一列切到該日。
+6. **最近的決策**：最近 30 個決策日各一行摘要，預設收起後端標示 `idle`（全部不動作）的日子，點一列切到該日；有成交的片段依 `actions` 的買賣方向上色（買進紅、賣出綠），`summary` 只當顯示文字。
 7. **名詞解釋**：預設收合。
 
 行為與資料原則：
 
 - 三支端點各自載入，任何一支失敗都不影響其他區塊；載入中顯示骨架。
 - 尚無任何決策（503 `strategy_monitor_unavailable`）時，仍顯示虛擬碼與參數，並說明「系統正在回放歷史」；指定日期沒有紀錄（404）可一鍵回到最新；`schema_version` 不是 2 時顯示版本不相容訊息。
-- 最新決策每 60 秒更新；選定過去日期後只讀一次，不會被背景更新切回最新；回放中決策日清單每 10 秒更新，完成後每 60 秒。
+- 最新決策每 60 秒更新；選定過去日期後只讀一次，不會被背景更新切回最新。
+- 決策日清單分兩個請求，避免上千筆的清單被一直輪詢：輪詢只取最近 30 筆（`?limit=30`，含處理進度與 `total`；回放中每 10 秒，完成後每 60 秒），完整清單（日期下拉依月份分組、前一天／後一天）只在載入、回到分頁，以及輪詢回報決策日數量或最新日改變時才重抓。完整清單讀取失敗時，下拉先用最近一段並提供重試。
+- 錯誤狀態用警示色（琥珀），不用台股漲跌的紅綠；後端錯誤依狀態碼加 `error` 代碼辨識（503 `strategy_monitor_unavailable`、404 `strategy_history_not_found`），代碼不符一律當一般錯誤。
 - 頁面唯讀。價格、百分比與說明文字都由後端格式化，前端只負責排版，不重算交易訊號；全域金額倍率只套用在帳戶金額與委託金額，股價、股數、百分比維持原值。
 
 ## 測試與檢查

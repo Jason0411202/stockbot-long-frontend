@@ -4,7 +4,8 @@
 //   npm run mock:backend                          # 預設 http://localhost:8787
 //   NEXT_PUBLIC_BACKEND_URL=http://localhost:8787 npm run dev
 //
-// 情境：MOCK_STATE=unavailable 讓策略監控回 503（尚無決策）；MOCK_STATE=replay 模擬回放中（只處理到 2026-10-30）。
+// 情境：MOCK_STATE=unavailable 讓策略監控回 503（尚無決策）；MOCK_STATE=replay 模擬回放中（只處理到 2026-10-30）；
+// MOCK_STATE=long 讓決策日清單有 1,800 筆（完整跑過歷史後的規模），確認日期下拉與 limit 輪詢。
 import { createServer } from "node:http";
 
 import {
@@ -12,6 +13,7 @@ import {
   hasStrategyMonitor,
   historyNotFoundBody,
   makeEmptyReplayHistory,
+  makeLongStrategyMonitorHistory,
   makeReplayHistory,
   makeStrategyDefinition,
   makeStrategyMonitor,
@@ -102,9 +104,13 @@ function route(url) {
   switch (pathname) {
     case "/api/get_strategy_definition":
       return [200, makeStrategyDefinition()];
-    case "/api/get_strategy_monitor_history":
+    case "/api/get_strategy_monitor_history": {
+      // ?limit=N 只回最新 N 筆（total 仍是全部筆數）；省略則回全部。
+      const limit = Number(searchParams.get("limit")) || undefined;
       if (state === "unavailable") return [200, makeEmptyReplayHistory()];
-      return [200, state === "replay" ? makeReplayHistory(REPLAY_CUTOFF) : makeStrategyMonitorHistory()];
+      if (state === "replay") return [200, makeReplayHistory(REPLAY_CUTOFF, limit)];
+      return [200, state === "long" ? makeLongStrategyMonitorHistory(1800, limit) : makeStrategyMonitorHistory(limit)];
+    }
     case "/api/get_strategy_monitor": {
       if (state === "unavailable") return [503, monitorUnavailableBody];
       const date = searchParams.get("date") ?? (state === "replay" ? REPLAY_CUTOFF : LATEST_DATE);
