@@ -47,6 +47,41 @@ describe("apiGet", () => {
     });
   });
 
+  it("非 2xx 回應 body 帶 error 代碼時放進 ApiError.code", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 503,
+        json: async () => ({ error: "strategy_monitor_unavailable" }),
+      }),
+    );
+    await expect(apiGet("/api/x")).rejects.toMatchObject({
+      status: 503,
+      code: "strategy_monitor_unavailable",
+    });
+  });
+
+  it("非 2xx 回應不是 JSON 或沒有字串 error 時 code 為 undefined", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 502,
+        json: async () => {
+          throw new Error("html error page");
+        },
+      }),
+    );
+    await expect(apiGet("/api/x")).rejects.toMatchObject({ status: 502, code: undefined });
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({ ok: false, status: 500, json: async () => ({ error: 42 }) }),
+    );
+    await expect(apiGet("/api/x")).rejects.toMatchObject({ status: 500, code: undefined });
+  });
+
   it("連線失敗丟出 ApiError", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("ECONNREFUSED")));
     await expect(apiGet("/api/x")).rejects.toBeInstanceOf(ApiError);

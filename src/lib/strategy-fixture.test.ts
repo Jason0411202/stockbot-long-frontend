@@ -1,0 +1,136 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  BUY_DATE,
+  HISTORY_DATES,
+  LATEST_DATE,
+  PROBE_DATE,
+  makeEmptyReplayHistory,
+  makeReplayHistory,
+  makeStrategyDefinition,
+  makeStrategyMonitor,
+  makeStrategyMonitorHistory,
+  makeUnavailableStockMonitor,
+} from "../../e2e/strategy-fixture";
+import { isIdleSummary, isReplaying, summarySegments } from "./strategy-history";
+import { buildPseudocodeRows } from "./strategy-path";
+
+/** 這份測試守住 e2e／本機 mock 使用的 fixture 確實遵守後端契約，避免前端只對著不合理的假資料通過。 */
+describe("策略監控 fixture 符合後端契約", () => {
+  const definition = makeStrategyDefinition();
+  const lineIds = new Set(definition.lines.map((line) => line.id).filter(Boolean));
+
+  it("策略定義：兩檔股票、參數與共用設定、名詞完整，規則 id 不重複", () => {
+    expect(definition.stocks).toEqual(["00631L", "00830"]);
+    expect(definition.name).toBe("牛熊階梯策略");
+    expect(definition.intro).toHaveLength(2);
+    expect(definition.params).toHaveLength(9);
+    expect(definition.params.every((param) => param.values.length === definition.stocks.length)).toBe(true);
+    expect(definition.shared).toHaveLength(8);
+    expect(definition.glossary).toHaveLength(11);
+    expect(lineIds.size).toBe(definition.lines.filter((line) => line.id).length);
+    // 縮排只會逐層加深，沒有跳層。
+    definition.lines.forEach((line, index) => {
+      const previous = definition.lines[index - 1];
+      expect(line.depth).toBeLessThanOrEqual(previous ? previous.depth + 1 : 0);
+    });
+  });
+
+  it("30 個決策日，清單由新到舊，首尾日期與處理進度一致", () => {
+    const history = makeStrategyMonitorHistory();
+    expect(history.entries).toHaveLength(30);
+    expect(history.entries.map((entry) => entry.decision_date)).toEqual([...HISTORY_DATES].reverse());
+    expect(history.newest_date).toBe(LATEST_DATE);
+    expect(history.oldest_date).toBe(HISTORY_DATES[0]);
+    expect(history.last_processed_date).toBe(LATEST_DATE);
+    expect(isReplaying(history)).toBe(false);
+    // 有買賣的日子：10-12、10-26、11-09 的 00631L 一般買進，10-14 的 00830 試單，11-20 的 00830 停利出場。
+    expect(history.entries.filter((entry) => !isIdleSummary(entry.summary))).toHaveLength(5);
+    expect(history.entries.every((entry) => summarySegments(entry.summary).length === 2)).toBe(true);
+  });
+
+  it("每一天的快照：schema 2、帳戶金額相符、路徑規則都在定義內、成交委託對得上路徑與帳戶", () => {
+    for (const date of HISTORY_DATES) {
+      const snapshot = makeStrategyMonitor(date);
+      expect(snapshot.schema_version).toBe(2);
+      expect(snapshot.decision_date).toBe(date);
+      expect(snapshot.decision_price_basis).toBe("open");
+      expect(snapshot.indicator_date < date).toBe(true);
+
+      // 開盤資產 = 決策後現金 + 決策後持股市值；現金變動 = 賣出收入 − 買進支出。
+      const { account } = snapshot;
+      expect(account.cash_after + account.holding_value_after).toBeCloseTo(account.equity, 2);
+      const orders = snapshot.stocks.flatMap((stock) => (stock.order ? [stock.order] : []));
+      const net = orders.reduce((sum, order) => sum + (order.side === "sell" ? order.amount : -order.amount), 0);
+      expect(account.cash_after - account.cash_before).toBeCloseTo(net, 2);
+
+      for (const stock of snapshot.stocks) {
+        for (const step of stock.path) {
+          expect(lineIds.has(step.line)).toBe(true);
+          expect(["yes", "no", "skip"]).toContain(step.status);
+        }
+        // 同一條規則在路徑中只出現一次。
+        expect(new Set(stock.path.map((step) => step.line)).size).toBe(stock.path.length);
+        if (stock.order) {
+          const fired = stock.path.find((step) => step.line === stock.order!.rule);
+          expect(fired?.status).toBe("yes");
+          expect(stock.order.amount).toBeCloseTo(stock.order.shares * stock.order.price, 2);
+          expect(stock.order.price).toBe(stock.decision_price);
+        }
+      }
+
+      // 兩檔的狀態 id 與順序一致，頁面才能跨股票對齊。
+      const stateIds = snapshot.stocks.map((stock) => stock.state.map((item) => item.id));
+      expect(stateIds[1]).toEqual(stateIds[0]);
+    }
+  });
+
+  it("三個重點日：最新日 00830 停利出場、10-14 試單、11-09 00631L 一般買進", () => {
+    const stop = makeStrategyMonitor(LATEST_DATE);
+    expect(stop.stocks[0].order).toBeNull();
+    expect(stop.stocks[1].order).toMatchObject({ side: "sell", rule: "sell.stop", tag: "stop:bear", shares: 2447 });
+    expect(stop.execution_mode).toBe("live");
+
+    const probe = makeStrategyMonitor(PROBE_DATE);
+    expect(probe.stocks[1].order).toMatchObject({ side: "buy", rule: "buy.bear.probe", tag: "ladder:T1", tier: 1 });
+    expect(probe.stocks[0].order).toBeNull();
+    expect(probe.execution_mode).toBe("catchup");
+
+    const buy = makeStrategyMonitor(BUY_DATE);
+    expect(buy.stocks[0].order).toMatchObject({ side: "buy", rule: "buy.bull.regular", tag: "buy:bull" });
+    expect(buy.stocks[1].order).toBeNull();
+  });
+
+  it("用 fixture 路徑算出的虛擬碼：停利日兩檔標記不同，買進分支只有多頭股走到", () => {
+    const stop = makeStrategyMonitor(LATEST_DATE);
+    const rows = buildPseudocodeRows(definition.lines, stop.stocks);
+    const byId = (id: string) => rows.find((row) => row.line.id === id)!;
+    expect(byId("sell.stop").marks.map((mark) => mark.mark)).toEqual(["no", "yes"]);
+    expect(byId("sell.stop").fired).toBe("sell");
+    expect(byId("buy.bear.probe").reached).toBe(false);
+    expect(byId("buy.bull.regular").reached).toBe(true);
+    expect(byId("limits").reached).toBe(false);
+
+    const probe = makeStrategyMonitor(PROBE_DATE);
+    const probeRows = buildPseudocodeRows(definition.lines, probe.stocks);
+    expect(probeRows.find((row) => row.line.id === "buy.bear.probe")!.fired).toBe("buy");
+    expect(probeRows.find((row) => row.line.id === "limits")!.reached).toBe(true);
+  });
+
+  it("回放中與尚未開始的清單、沒有行情的快照", () => {
+    const replay = makeReplayHistory("2026-10-30");
+    expect(replay.newest_date).toBe("2026-10-30");
+    expect(replay.last_processed_date).toBe("2026-10-30");
+    expect(replay.latest_market_date).toBe(LATEST_DATE);
+    expect(isReplaying(replay)).toBe(true);
+    expect(replay.entries.every((entry) => entry.decision_date <= "2026-10-30")).toBe(true);
+
+    const empty = makeEmptyReplayHistory();
+    expect(empty.entries).toEqual([]);
+    expect(isReplaying(empty)).toBe(true);
+
+    const unavailable = makeUnavailableStockMonitor();
+    expect(unavailable.stocks[1]).toMatchObject({ status: "unavailable", decision_price: null, order: null, path: [], state: [] });
+    expect(unavailable.account.cash_after + unavailable.account.holding_value_after).toBeCloseTo(unavailable.account.equity, 2);
+  });
+});

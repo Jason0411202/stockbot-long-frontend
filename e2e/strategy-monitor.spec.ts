@@ -1,610 +1,591 @@
-import { expect, test, type Page } from "@playwright/test";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 
-import type { StrategyMonitor, StrategyMonitorHistory } from "../src/lib/api/strategy-types";
+import { expect, test, type Page, type TestInfo } from "@playwright/test";
+
+import type { StrategyMonitor } from "../src/lib/api/strategy-types";
 import {
-  makeCorrectedHistoryMonitor,
-  makeInitialRevisionMonitor,
-  makeReconstructedMonitor,
+  BUY_DATE,
+  LATEST_DATE,
+  PROBE_DATE,
+  hasStrategyMonitor,
+  historyNotFoundBody,
+  makeEmptyReplayHistory,
+  makeReplayHistory,
+  makeStrategyDefinition,
   makeStrategyMonitor,
   makeStrategyMonitorHistory,
-  makeUnavailableHistoryMonitor,
+  makeUnavailableStockMonitor,
+  monitorUnavailableBody,
   performanceSummaryFixture,
-  reconstructedWarning,
-  unavailableStrategyMonitorFixture,
 } from "./strategy-fixture";
 
-const monitorEndpoint = /\/api\/get_strategy_monitor(?:\?[^#]*)?$/;
+const definitionEndpoint = "**/api/get_strategy_definition";
 const historyEndpoint = "**/api/get_strategy_monitor_history";
+const monitorEndpoint = /\/api\/get_strategy_monitor(?:\?[^#]*)?$/;
+const summaryEndpoint = "**/api/get_performance_summary";
 
-async function mockHistory(page: Page, history: StrategyMonitorHistory = makeStrategyMonitorHistory()) {
-  await page.route(historyEndpoint, (route) => route.fulfill({ json: history }));
+/** 一次 mock 回應：預設 200。 */
+interface Reply {
+  status?: number;
+  json: unknown;
 }
 
-async function mockMonitor(
-  page: Page,
-  snapshot: StrategyMonitor = makeStrategyMonitor(),
-  history?: StrategyMonitorHistory,
-) {
-  const snapshots = [snapshot, makeReconstructedMonitor(), makeUnavailableHistoryMonitor()];
-  await mockHistory(page, history ?? makeStrategyMonitorHistory(snapshot.decision_date ? snapshots : []));
-  await page.route(monitorEndpoint, (route) => {
+/** 覆寫預設 mock：每支端點可用函式依請求回傳自訂回應。 */
+interface MockOptions {
+  definition?: () => Reply;
+  history?: () => Reply;
+  monitor?: (date: string | null) => Reply | Promise<Reply>;
+}
+
+/** 註冊三支策略監控端點（與全域金額設定會讀的績效摘要）；回傳每次決策請求帶的日期參數。 */
+async function mockApi(page: Page, options: MockOptions = {}): Promise<Array<string | null>> {
+  const requestedDates: Array<string | null> = [];
+  await page.route(definitionEndpoint, (route) =>
+    route.fulfill(options.definition?.() ?? { json: makeStrategyDefinition() }),
+  );
+  await page.route(historyEndpoint, (route) =>
+    route.fulfill(options.history?.() ?? { json: makeStrategyMonitorHistory() }),
+  );
+  await page.route(monitorEndpoint, async (route) => {
     const date = new URL(route.request().url()).searchParams.get("date");
-    const result = date ? snapshots.find((saved) => saved.decision_date === date) : snapshot;
-    return result
-      ? route.fulfill({ json: result })
-      : route.fulfill({ status: 404, json: { error: "No saved decision for this date" } });
+    requestedDates.push(date);
+    if (options.monitor) return route.fulfill(await options.monitor(date));
+    if (!date) return route.fulfill({ json: makeStrategyMonitor() });
+    return hasStrategyMonitor(date)
+      ? route.fulfill({ json: makeStrategyMonitor(date) })
+      : route.fulfill({ status: 404, json: historyNotFoundBody });
   });
+  await page.route(summaryEndpoint, (route) => route.fulfill({ json: performanceSummaryFixture }));
+  return requestedDates;
 }
 
-function stockArticle(page: Page, stockId = "00631L") {
-  return page.getByRole("article", { name: `${stockId} 策略監控`, exact: true });
+/** 與頁面相同格式的新台幣金額（無小數），倍率預設 1。 */
+function twd(value: number, scale = 1): string {
+  return new Intl.NumberFormat("zh-TW", { style: "currency", currency: "TWD", maximumFractionDigits: 0 }).format(
+    value * scale,
+  );
 }
 
-function cashCondition(page: Page) {
-  return stockArticle(page).getByRole("listitem").filter({
-    has: page.getByRole("heading", { name: "可用現金", exact: true }),
-  });
-}
-
-async function mockRevisionMonitor(
-  page: Page,
-  { correctedLatest = false, correctedStatus = 200, staleIndex = false }: {
-    correctedLatest?: boolean;
-    correctedStatus?: number;
-    staleIndex?: boolean;
-  } = {},
-) {
-  const latest = correctedLatest ? makeCorrectedHistoryMonitor("2026-10-08") : makeStrategyMonitor();
-  const snapshots = correctedLatest ? [latest] : [latest, makeCorrectedHistoryMonitor(), makeCorrectedHistoryMonitor("2026-10-08")];
-  for (const snapshot of snapshots) {
-    if (snapshot.revision === "ledger-cashflow-v2") {
-      snapshot.warnings?.push("現金以帳本保存的買入成本及出售收入重建，避免歷史成交價取位精度改變現金；初版保留，可切換查看。");
-    }
+/** 全頁截圖：先捲回頂端並隱藏 Next 開發模式的浮動圖示；附在測試報告，並在設定 STRATEGY_SHOTS_DIR 時另存一份 PNG。 */
+async function shot(page: Page, testInfo: TestInfo, name: string) {
+  await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  const body = await page.screenshot({ fullPage: true });
+  await testInfo.attach(name, { body, contentType: "image/png" });
+  const dir = process.env.STRATEGY_SHOTS_DIR;
+  if (dir) {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, name), body);
   }
-  const history = makeStrategyMonitorHistory(snapshots);
-  if (staleIndex) {
-    const entry = history.entries.find((saved) => saved.decision_date === "2026-10-12")!;
-    entry.revision = "initial";
-    entry.has_initial_revision = false;
-  }
-  const requests: Array<{ date: string | null; revision: string | null }> = [];
-  await mockHistory(page, history);
-  await page.route(monitorEndpoint, (route) => {
-    const params = new URL(route.request().url()).searchParams;
-    const date = params.get("date");
-    const revision = params.get("revision");
-    requests.push({ date, revision });
-    if (revision && !date) return route.fulfill({ status: 400, json: { error: "Revision requires a date" } });
-    if (date === "2026-10-12" && revision !== "initial" && correctedStatus !== 200) {
-      return route.fulfill({ status: correctedStatus, json: { error: "Corrected revision could not be loaded" } });
-    }
-    const snapshot = !date ? latest
-      : revision === "initial" ? makeInitialRevisionMonitor(date)
-      : snapshots.find((saved) => saved.decision_date === date);
-    return snapshot
-      ? route.fulfill({ json: snapshot })
-      : route.fulfill({ status: 404, json: { error: "No saved decision for this date" } });
-  });
-  return requests;
 }
 
-test("策略監控：導覽、決策快照、買賣門檻及冷卻資訊", async ({ page }, testInfo) => {
-  await page.setViewportSize({ width: 1440, height: 1000 });
+function card(page: Page, stockId: string) {
+  return page.getByRole("article", { name: `${stockId} 決策`, exact: true });
+}
+
+/** 虛擬碼中某條規則的那一行（依 data-rule）。 */
+function rule(page: Page, id: string) {
+  return page.locator(`#pseudocode li[data-rule="${id}"]`);
+}
+
+function dateSelect(page: Page) {
+  return page.getByLabel("決策日期", { exact: true });
+}
+
+async function horizontalOverflow(page: Page): Promise<number> {
+  return page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+}
+
+test("策略監控：標題、日期工具列、七個區塊與桌機截圖", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  await mockMonitor(page);
+  await mockApi(page);
   await page.goto("/strategy_monitor");
 
-  await expect(page.getByRole("navigation", { name: "主導覽" }).getByRole("link", { name: "策略監控" }))
-    .toHaveAttribute("aria-current", "page");
+  // 頁首：標題、一句話說明、日期預設最新、處理進度標籤。
+  await expect(page.getByRole("navigation", { name: "主導覽" }).getByRole("link", { name: "策略監控" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
   await expect(page.getByRole("heading", { level: 1, name: "策略監控" })).toBeVisible();
-  await expect(page.getByLabel("決策日期", { exact: true })).toHaveValue("");
-  await expect(page.getByText("原始決策快照")).toBeVisible();
-  await expect(page.getByRole("button", { name: "更新快照", exact: true })).toHaveCount(0);
-  const firstStock = stockArticle(page);
-  await expect(firstStock).toBeVisible();
-  await expect(firstStock.getByRole("heading", { name: "買入策略", exact: true })).toBeVisible();
-  await expect(firstStock.getByRole("heading", { name: "賣出策略", exact: true })).toBeVisible();
-  await expect(firstStock).toContainText("116.40");
-  await expect(firstStock).toContainText(/3(?:\.0+)?%/);
-  await expect(firstStock).toContainText(/8(?:\.0+)?%/);
-  await expect(firstStock).toContainText("剩餘 2 天");
-  await expect(firstStock).toContainText("2026-10-15");
-  await expect(firstStock).toContainText("買入冷卻尚未結束");
-  await expect(firstStock.getByText("3.00%", { exact: true })).toBeVisible();
-  await expect(firstStock.getByText("≥ 8.00%", { exact: true })).toBeVisible();
-  await expect(firstStock).toContainText("多頭市況持股續抱");
-  await expect(stockArticle(page, "00830")).toContainText("已完成模擬賣出");
-  await page.screenshot({ path: testInfo.outputPath("strategy-desktop.png") });
-  await page.screenshot({ path: testInfo.outputPath("strategy-desktop-full.png"), fullPage: true });
+  await expect(page.getByText("每個交易日開盤，系統依下面的規則自動決定買賣。")).toBeVisible();
+  await expect(dateSelect(page)).toHaveValue(LATEST_DATE);
+  await expect(page.getByRole("status").filter({ hasText: `已處理到 ${LATEST_DATE}` })).toBeVisible();
+  await expect(page.getByRole("button", { name: "回到最新" })).toHaveCount(0);
+
+  // 七個區塊的標題。
+  for (const name of ["今天做了什麼", "交易策略（虛擬碼）", "參數設定", "目前狀態", "最近的決策", "名詞解釋"]) {
+    await expect(page.getByRole("heading", { level: 2, name })).toBeVisible();
+  }
+
+  // 帳戶總覽：開盤資產、現金前→後、決策後持股市值。
+  const account = page.getByLabel("帳戶總覽");
+  await expect(account).toContainText(twd(1074580.25));
+  await expect(account).toContainText(`${twd(407139.8)}→${twd(456936.25)}`);
+  await expect(account).toContainText(twd(617644));
+
+  // 兩檔決策卡：市況標籤、後端一句話（去掉重複的市況前綴）、委託晶片。
+  const first = card(page, "00631L");
+  await expect(first).toContainText("🐂 多頭");
+  await expect(first).toContainText("不動作：距上次一般買進 11 天，還沒滿 12 天。");
+  await expect(first).not.toContainText("多頭 · 不動作");
+  await expect(first.locator("[data-side]")).toHaveCount(0);
+  const second = card(page, "00830");
+  await expect(second).toContainText("🐻 空頭");
+  await expect(second).toContainText("空頭停利出場：開盤 20.35 跌破停利線 20.68");
+  const sell = second.locator('[data-side="sell"]');
+  await expect(sell).toContainText("賣出 2,447 股");
+  await expect(sell).toContainText(`@ 20.35 = ${twd(49796.45)}`);
+
+  // 虛擬碼：簡介、停利規則的兩檔標記與說明、觸發委託的標記上色。
+  await expect(page.getByText("先賣後買，賣得的錢當天就能拿去買。")).toBeVisible();
+  const stop = rule(page, "sell.stop");
+  await expect(stop.getByRole("img", { name: "00631L：不成立" })).toBeVisible();
+  await expect(stop.getByRole("img", { name: "00830：成立" })).toHaveAttribute("data-fired", "sell");
+  await expect(stop).toContainText("開盤 20.35 低於停利線 20.68");
+
+  // 參數設定：每檔一欄，加上兩檔共用的設定。
+  const params = page.getByRole("table", { name: "各檔參數" });
+  await expect(params.getByRole("row")).toHaveCount(10);
+  await expect(params.getByRole("row", { name: "牛熊均線 45 天 240 天", exact: true })).toBeVisible();
+  await expect(params.getByRole("row", { name: /^六階跌深門檻/ })).toContainText("34%、46.21%、56.16%");
+  await expect(page.getByText("每 14 天一次，剩餘現金的 2%")).toBeVisible();
+
+  // 目前狀態：同一個項目跨股票對齊。
+  const state = page.getByRole("table", { name: "決策後各檔的目前狀態" });
+  await expect(state.getByRole("row", { name: /^持股 / })).toContainText("5,860 股（57.5%）");
+  await expect(state.getByRole("row", { name: /^持股 / })).toContainText("0 股（0.0%）");
+
+  // 預設狀態的桌機全頁截圖（名詞解釋仍收合）。
+  const glossary = page.locator("details#glossary");
+  await expect(glossary).not.toHaveAttribute("open", "");
+  await shot(page, testInfo, "desktop.png");
+
+  // 名詞解釋點開後才看得到內容。
+  await glossary.getByRole("heading", { name: "名詞解釋" }).click();
+  await expect(glossary.getByText("現金加上所有持股的市值，用今天的開盤價算。")).toBeVisible();
   expect(errors).toEqual([]);
 });
 
-test("股票篩選保留個股買賣兩個區塊，全部可恢復", async ({ page }) => {
-  await mockMonitor(page);
+test("虛擬碼：成立、不成立、略過各自標記，沒有股票走到的規則變暗", async ({ page }) => {
+  await mockApi(page);
+  await page.goto("/strategy_monitor");
+  await expect(card(page, "00830")).toBeVisible();
+
+  // 各規則的兩檔標記對應 path 的 yes／no／skip／沒走到。
+  await expect(rule(page, "regime.bull").getByRole("img", { name: "00631L：成立" })).toBeVisible();
+  await expect(rule(page, "regime.bull").getByRole("img", { name: "00830：不成立" })).toBeVisible();
+  await expect(rule(page, "regime.bear").getByRole("img", { name: "00631L：略過" })).toBeVisible();
+  await expect(rule(page, "regime.bear").getByRole("img", { name: "00830：成立" })).toBeVisible();
+  await expect(rule(page, "sell.trim").getByRole("img", { name: "00830：略過" })).toBeVisible();
+  await expect(rule(page, "buy.sold_today").getByRole("img", { name: "00830：成立" })).toBeVisible();
+  // 00830 賣出後沒有再往下評估，買進規則對它是「沒走到」。
+  await expect(rule(page, "buy.bull.regular").getByRole("img", { name: "00830：略過" })).toBeVisible();
+  await expect(rule(page, "buy.bull.regular").getByRole("img", { name: "00631L：不成立" })).toBeVisible();
+
+  // 說明只列成立或不成立的項目，並以股票代號開頭；略過的不列。
+  await expect(rule(page, "buy.bull.regular")).toContainText("00631L距上次一般買進 11 天 < 12 天");
+  await expect(rule(page, "sell.trim")).not.toContainText("今天沒有轉空頭");
+  await expect(rule(page, "regime.bull")).toContainText("連續 37 天收盤高於 45 日均線 99.28（需 1 天）");
+  await expect(rule(page, "regime.bull")).toContainText("昨收 22.48 低於 240 日均線 22.85");
+
+  // 兩檔都沒走到的規則變暗；有人走到的（含其標題）維持明亮。
+  for (const id of ["sell.stop", "regime.bull", "regime.bear", "sell", "buy", "regime", "buy.bull"]) {
+    await expect(rule(page, id)).toHaveAttribute("data-reached", "true");
+  }
+  for (const id of ["sell.trim", "buy.bear", "buy.bear.probe", "buy.bear.regular", "limits", "limits.cap", "limits.min"]) {
+    await expect(rule(page, id)).toHaveAttribute("data-reached", "false");
+  }
+  // 動作文字看上一層規則是否成立：整檔賣出有人成立；賣到剩上限、買進動作沒人成立。
+  const action = (text: string) => page.locator("#pseudocode li[data-action]").filter({ hasText: new RegExp(`^${text}$`) });
+  await expect(action("整檔賣出。")).toHaveAttribute("data-reached", "true");
+  await expect(action("賣到剩空頭持股上限。")).toHaveAttribute("data-reached", "false");
+  await expect(action("用剩餘現金的 24% 買進。")).toHaveAttribute("data-reached", "false");
+  await expect(action("今天不買。")).toHaveAttribute("data-reached", "true");
+});
+
+test("虛擬碼的股票篩選：只留單一股票的標記與說明，全部可恢復", async ({ page }) => {
+  await mockApi(page);
   await page.goto("/strategy_monitor");
   const filters = page.getByRole("group", { name: "股票篩選" });
+  const stop = rule(page, "sell.stop");
+  await expect(stop.getByRole("img")).toHaveCount(2);
+  await expect(filters.getByRole("button", { name: "全部", exact: true })).toHaveAttribute("aria-pressed", "true");
+
+  await filters.getByRole("button", { name: "00631L", exact: true }).click();
+  await expect(stop.getByRole("img")).toHaveCount(1);
+  await expect(stop.getByRole("img", { name: "00631L：不成立" })).toBeVisible();
+  await expect(stop).toContainText("高於停利線 88.10");
+  await expect(stop).not.toContainText("低於停利線 20.68");
+  // 篩成 00631L 後，只有 00830 走到的規則也跟著變暗。
+  await expect(rule(page, "regime.bear")).toHaveAttribute("data-reached", "false");
+  await expect(rule(page, "buy.sold_today")).toHaveAttribute("data-reached", "true");
+
   await filters.getByRole("button", { name: "00830", exact: true }).click();
-  await expect(stockArticle(page, "00830")).toBeVisible();
-  await expect(stockArticle(page)).toHaveCount(0);
-  await expect(stockArticle(page, "00830").getByRole("heading", { name: "買入策略", exact: true })).toBeVisible();
-  await expect(stockArticle(page, "00830").getByRole("heading", { name: "賣出策略", exact: true })).toBeVisible();
-  await filters.getByRole("button", { name: "全部股票", exact: true }).click();
-  await expect(stockArticle(page)).toBeVisible();
-  await expect(stockArticle(page, "00830")).toBeVisible();
+  await expect(stop.getByRole("img")).toHaveCount(1);
+  await expect(stop.getByRole("img", { name: "00830：成立" })).toBeVisible();
+  await expect(stop).not.toContainText("高於停利線 88.10");
+  await expect(rule(page, "buy.bull")).toHaveAttribute("data-reached", "false");
+
+  await filters.getByRole("button", { name: "全部", exact: true }).click();
+  await expect(stop.getByRole("img")).toHaveCount(2);
+  await expect(rule(page, "buy.bull")).toHaveAttribute("data-reached", "true");
 });
 
-test("嚴格小於的進場門檻：價格剛好相等時仍顯示阻擋", async ({ page }) => {
-  await mockMonitor(page);
+test("決策卡的「逐條檢視」把虛擬碼篩到該檔並跳到虛擬碼區", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 700 });
+  await mockApi(page);
   await page.goto("/strategy_monitor");
-  const buy = stockArticle(page, "00830").getByRole("region", { name: "買入策略", exact: true });
-  await expect(buy).toContainText("決策價等於進場門檻，未符合嚴格小於條件");
-  await expect(buy.getByText("< $92.00", { exact: true })).toBeVisible();
-  await expect(buy.getByText("未滿足")).toBeVisible();
-  await expect(buy.getByText("等待條件")).toBeVisible();
+  await card(page, "00830").getByRole("button", { name: /逐條檢視/ }).click();
+  const filters = page.getByRole("group", { name: "股票篩選" });
+  await expect(filters.getByRole("button", { name: "00830", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(rule(page, "sell.stop").getByRole("img")).toHaveCount(1);
+  await expect(page.getByRole("heading", { level: 2, name: "交易策略（虛擬碼）" })).toBeInViewport();
 });
 
-test("現金門檻保留小數，116.20 不會看似達到 116.40", async ({ page }) => {
-  const snapshot = makeStrategyMonitor();
-  const stock = snapshot.stocks[0];
-  snapshot.stocks = [stock];
-  stock.buy.reasons = ["可用現金不足以買入 1 股，策略預算也未達最小股數"];
-  const cash = stock.buy.conditions.find((condition) => condition.id === "available_cash")!;
-  cash.value = 116.2;
-  cash.threshold = 116.4;
-  cash.status = "blocked";
-  const orderSize = stock.buy.conditions.find((condition) => condition.id === "order_size")!;
-  orderSize.value = 0;
-  orderSize.status = "blocked";
-  stock.buy.metrics.find((metric) => metric.id === "budget_basis")!.value = 116.2;
-  for (const decision of [stock.buy, stock.sell]) {
-    decision.cash_before = 116.2;
-    decision.cash_after = 116.2;
-  }
-  await mockMonitor(page, snapshot);
+test("前一天、後一天與回到最新：依清單切換決策日，回到最新後恢復跟隨", async ({ page }) => {
+  const requestedDates = await mockApi(page);
   await page.goto("/strategy_monitor");
-  const cashGate = stockArticle(page).getByRole("listitem").filter({
-    has: page.getByRole("heading", { name: "可用現金", exact: true }),
+  const select = dateSelect(page);
+  const previous = page.getByRole("button", { name: "前一天", exact: true });
+  const next = page.getByRole("button", { name: "後一天", exact: true });
+  await expect(select).toHaveValue(LATEST_DATE);
+  await expect(previous).toBeEnabled();
+  await expect(next).toBeDisabled();
+
+  await previous.click();
+  await expect(select).toHaveValue("2026-11-19");
+  await expect(card(page, "00631L")).toContainText("開盤 105.30");
+  await expect(card(page, "00830")).toContainText("不動作");
+  await expect(page.getByRole("button", { name: "回到最新" })).toBeVisible();
+  await expect(next).toBeEnabled();
+  expect(requestedDates).toContain("2026-11-19");
+
+  // 往回按到最舊一天後，「前一天」停用。
+  await select.selectOption("2026-10-12");
+  await expect(card(page, "00631L")).toContainText("買進");
+  await previous.click();
+  await expect(select).toHaveValue("2026-10-08");
+  await expect(previous).toBeDisabled();
+
+  // 後一天一路走到最新那天，會回到跟隨最新（不再顯示「回到最新」）。
+  await select.selectOption("2026-11-19");
+  await next.click();
+  await expect(select).toHaveValue(LATEST_DATE);
+  await expect(page.getByRole("button", { name: "回到最新" })).toHaveCount(0);
+  await expect(card(page, "00830")).toContainText("停利出場");
+
+  await previous.click();
+  await page.getByRole("button", { name: "回到最新" }).click();
+  await expect(select).toHaveValue(LATEST_DATE);
+  await expect(card(page, "00830")).toContainText("停利出場");
+});
+
+test("選到試單日：顯示試單委託、觸發規則上色，並標示回放補算", async ({ page }) => {
+  await mockApi(page);
+  await page.goto("/strategy_monitor");
+  await dateSelect(page).selectOption(PROBE_DATE);
+
+  const second = card(page, "00830");
+  await expect(second).toContainText("空頭試單第 1 階：開盤 21.40 比近一年最高收盤 24.60 低 13.0%");
+  const buy = second.locator('[data-side="buy"]');
+  await expect(buy).toContainText("買進 1,197 股");
+  await expect(buy).toContainText(`@ 21.40 = ${twd(25615.8)}`);
+  await expect(card(page, "00631L").locator("[data-side]")).toHaveCount(0);
+
+  const probe = rule(page, "buy.bear.probe");
+  await expect(probe.getByRole("img", { name: "00830：成立" })).toHaveAttribute("data-fired", "buy");
+  await expect(probe).toContainText("跌深 13.0% 到了第 1 階");
+  // 試單被累計目標縮減，對應的限制規則也亮起。
+  await expect(rule(page, "limits.target").getByRole("img", { name: "00830：成立" })).toBeVisible();
+  await expect(rule(page, "limits.target")).toContainText("縮減為 1,197 股（原本想買 2,447 股）");
+  await expect(rule(page, "limits")).toHaveAttribute("data-reached", "true");
+  await expect(page.getByText("回放補算")).toBeVisible();
+});
+
+test("最近的決策：預設只列有買賣的日子，可展開不動作與載入更多，點一列切換日期", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await mockApi(page);
+  await page.goto("/strategy_monitor");
+  const rows = page.locator("#recent ul li button");
+  await expect(page.getByText("共 30 個決策日")).toBeVisible();
+
+  // 30 天中有 5 天有買賣，其餘 25 天全部不動作而被收起。
+  await expect(rows).toHaveCount(5);
+  await expect(rows.first()).toContainText(LATEST_DATE);
+  await expect(rows.first()).toContainText("00830 空頭停利賣出 2,447 股");
+  await expect(rows.first()).toHaveAttribute("aria-current", "date");
+  const toggle = page.getByRole("button", { name: "顯示不動作的日子（25）" });
+  await toggle.click();
+  await expect(rows).toHaveCount(12);
+  await page.getByRole("button", { name: /顯示更多（還有 18 天）/ }).click();
+  await expect(rows).toHaveCount(24);
+  await page.getByRole("button", { name: /顯示更多（還有 6 天）/ }).click();
+  await expect(rows).toHaveCount(30);
+  await page.getByRole("button", { name: "只看有買賣的日子" }).click();
+  await expect(rows).toHaveCount(5);
+
+  // 點一列：切到該日，並捲回第一個區塊（標題變成「11/09 做了什麼」）。
+  await page.locator("#recent").getByRole("button", { name: new RegExp(BUY_DATE) }).click();
+  await expect(dateSelect(page)).toHaveValue(BUY_DATE);
+  await expect(card(page, "00631L")).toContainText("多頭一般買進");
+  await expect(card(page, "00631L").locator('[data-side="buy"]')).toContainText("買進 1,238 股");
+  await expect(page.getByRole("heading", { level: 2, name: "11/09 做了什麼" })).toBeInViewport();
+  await expect(page.locator("#recent").getByRole("button", { name: new RegExp(BUY_DATE) })).toHaveAttribute(
+    "aria-current",
+    "date",
+  );
+});
+
+test("系統回放中：標籤顯示已處理到哪天、行情到哪天", async ({ page }) => {
+  await mockApi(page, {
+    history: () => ({ json: makeReplayHistory("2026-10-30") }),
+    monitor: (date) => ({ json: makeStrategyMonitor(date ?? "2026-10-30") }),
   });
-  await expect(cashGate.getByText("$116.20", { exact: true })).toBeVisible();
-  await expect(cashGate.getByText("≥ $116.40", { exact: true })).toBeVisible();
-  await expect(cashGate.getByText("未滿足")).toBeVisible();
-});
-
-test("沒有保存過決策時顯示 unavailable 原因，不補成未觸發", async ({ page }) => {
-  await mockMonitor(page, unavailableStrategyMonitorFixture);
   await page.goto("/strategy_monitor");
-  await expect(page.getByText(unavailableStrategyMonitorFixture.message, { exact: true })).toBeVisible();
-  await expect(page.getByRole("article", { name: /策略監控$/ })).toHaveCount(0);
+  await expect(page.getByRole("status").filter({ hasText: "回放中：已處理到 2026-10-30（行情到 2026-11-20）" })).toBeVisible();
+  await expect(dateSelect(page)).toHaveValue("2026-10-30");
+  await expect(card(page, "00631L")).toBeVisible();
 });
 
-test("個股缺少資料保留 unavailable，不把 null 價格當成零", async ({ page }) => {
-  const snapshot = makeStrategyMonitor();
-  const stock = snapshot.stocks[0];
-  snapshot.stocks = [stock];
-  stock.status = "unavailable";
-  stock.decision_price = null;
-  stock.regime = "unavailable";
-  stock.regime_value = null;
-  stock.regime_base = null;
-  for (const decision of [stock.buy, stock.sell]) {
-    decision.status = "unavailable";
-    decision.reasons = ["缺少當日開盤資料，未進行決策"];
-    decision.conditions = [];
-    decision.metrics = [];
-  }
-  await mockMonitor(page, snapshot);
+test("尚無決策（503）：仍顯示策略虛擬碼與參數，並說明系統正在回放", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await mockApi(page, {
+    monitor: () => ({ status: 503, json: monitorUnavailableBody }),
+    history: () => ({ json: makeEmptyReplayHistory() }),
+  });
   await page.goto("/strategy_monitor");
-  await expect(stockArticle(page)).toContainText("缺少當日開盤資料，未進行決策");
-  await expect(stockArticle(page)).toContainText("—");
-  await expect(stockArticle(page)).not.toContainText("116.40");
-  await expect(stockArticle(page)).not.toContainText("NaN");
+
+  await expect(page.getByText("系統正在回放歷史，稍後就會出現第一天的決策。")).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "回放中：尚未處理（行情到 2026-11-20）" })).toBeVisible();
+  await expect(page.getByRole("article")).toHaveCount(0);
+  // 策略定義不受影響：虛擬碼（沒有標記、不變暗）與參數表照常顯示。
+  await expect(rule(page, "sell.stop")).toContainText("今天開盤價比持有高點低了「停利幅度」以上：");
+  await expect(rule(page, "sell.stop").getByRole("img")).toHaveCount(0);
+  await expect(rule(page, "buy.bear.probe")).toHaveAttribute("data-reached", "true");
+  await expect(page.getByRole("table", { name: "各檔參數" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "目前狀態" })).toHaveCount(0);
+  await expect(page.getByText("還沒有決策紀錄")).toHaveCount(2);
+
+  await shot(page, testInfo, "unavailable.png");
 });
 
-test("HTTP 錯誤可以重新載入並取得快照", async ({ page }) => {
+test("指定日期沒有紀錄（404）：顯示說明並可回到最新", async ({ page }) => {
+  await mockApi(page, {
+    monitor: (date) =>
+      date === PROBE_DATE ? { status: 404, json: historyNotFoundBody } : { json: makeStrategyMonitor(date ?? LATEST_DATE) },
+  });
+  await page.goto("/strategy_monitor");
+  await expect(card(page, "00830")).toBeVisible();
+  await dateSelect(page).selectOption(PROBE_DATE);
+
+  await expect(page.getByText(`${PROBE_DATE} 沒有決策紀錄`)).toBeVisible();
+  await expect(page.getByRole("article")).toHaveCount(0);
+  await expect(dateSelect(page)).toHaveValue(PROBE_DATE);
+  await page.locator("#today").getByRole("button", { name: "回到最新" }).click();
+  await expect(dateSelect(page)).toHaveValue(LATEST_DATE);
+  await expect(card(page, "00830")).toBeVisible();
+});
+
+test("讀取決策失敗：顯示錯誤，重新載入後恢復", async ({ page }) => {
   let requests = 0;
-  await mockHistory(page);
-  await page.route(monitorEndpoint, (route) => {
-    requests += 1;
-    return requests === 1
-      ? route.fulfill({ status: 503, json: { error: "temporary unavailable" } })
-      : route.fulfill({ json: makeStrategyMonitor() });
+  await mockApi(page, {
+    monitor: () => {
+      requests += 1;
+      return requests === 1 ? { status: 500, json: { error: "boom" } } : { json: makeStrategyMonitor() };
+    },
   });
   await page.goto("/strategy_monitor");
+  await expect(page.getByText("無法載入決策")).toBeVisible();
+  // 決策失敗不影響策略虛擬碼與參數。
+  await expect(page.getByRole("table", { name: "各檔參數" })).toBeVisible();
   await page.getByRole("button", { name: "重新載入", exact: true }).click();
-  await expect(stockArticle(page)).toBeVisible();
+  await expect(card(page, "00830")).toBeVisible();
   expect(requests).toBeGreaterThanOrEqual(2);
 });
 
-test("選擇歷史日期會更新價格與條件，並標示重建來源與警語", async ({ page }, testInfo) => {
-  await page.setViewportSize({ width: 1440, height: 1000 });
-  const requestedDates: Array<string | null> = [];
-  page.on("request", (request) => {
-    if (monitorEndpoint.test(request.url())) requestedDates.push(new URL(request.url()).searchParams.get("date"));
+test("後端資料版本不是 2：顯示不相容訊息，不渲染其他內容", async ({ page }) => {
+  await mockApi(page, {
+    monitor: () => ({ json: { ...makeStrategyMonitor(), schema_version: 3 } satisfies StrategyMonitor }),
   });
-  await mockMonitor(page);
   await page.goto("/strategy_monitor");
-  await expect(stockArticle(page)).toContainText("116.40");
-  await page.getByLabel("決策日期", { exact: true }).selectOption("2026-10-12");
-  await expect(stockArticle(page)).toContainText("104.40");
-  await expect(stockArticle(page)).not.toContainText("116.40");
-  const drawdown = stockArticle(page).getByRole("listitem").filter({
-    has: page.getByRole("heading", { name: "峰值回落", exact: true }),
-  });
-  await expect(drawdown.getByText("13.00%", { exact: true })).toBeVisible();
-  await expect(drawdown.getByText("≥ 8.00%", { exact: true })).toBeVisible();
-  await expect(stockArticle(page)).toContainText("剩餘 5 天");
-  await expect(page.getByLabel("紀錄來源說明").getByText("以回補當時策略與歷史行情重建", { exact: true })).toBeVisible();
-  await page.getByText("查看重建依據與資料限制", { exact: true }).click();
-  await expect(page.getByText(reconstructedWarning, { exact: true })).toBeVisible();
-  expect(requestedDates).toContain("2026-10-12");
-  await page.screenshot({ path: testInfo.outputPath("strategy-history-desktop.png") });
+  await expect(page.getByText("策略資料版本不相容")).toBeVisible();
+  await expect(page.getByText("後端的資料版本是 3，這個畫面只支援版本 2")).toBeVisible();
+  await expect(page.getByRole("article")).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 2, name: "交易策略（虛擬碼）" })).toHaveCount(0);
 });
 
-test("前後日期按保存紀錄跳轉，首尾按鈕停用且最新決策恢復自動最新", async ({ page }) => {
-  await mockMonitor(page);
-  await page.goto("/strategy_monitor");
-  const date = page.getByLabel("決策日期", { exact: true });
-  const previous = page.getByRole("button", { name: "前一次", exact: true });
-  const next = page.getByRole("button", { name: "後一次", exact: true });
-  await expect(stockArticle(page)).toBeVisible();
-  await expect(previous).toBeEnabled();
-  await expect(next).toBeDisabled();
-  await previous.click();
-  await expect(date).toHaveValue("2026-10-12");
-  await expect(stockArticle(page)).toContainText("104.40");
-  await previous.click();
-  await expect(date).toHaveValue("2026-10-08");
-  await expect(previous).toBeDisabled();
-  await expect(next).toBeEnabled();
-  await next.click();
-  await expect(date).toHaveValue("2026-10-12");
-  await page.getByRole("button", { name: "最新決策", exact: true }).click();
-  await expect(date).toHaveValue("");
-  await expect(stockArticle(page)).toContainText("116.40");
-  await expect(next).toBeDisabled();
-  await expect(page.getByText(reconstructedWarning, { exact: true })).toHaveCount(0);
-});
-
-test("最新快照比日期清單更新時，標示真正日期並可跳回前一次", async ({ page }) => {
-  await mockHistory(page);
-  const newer = makeStrategyMonitor();
-  newer.decision_date = "2026-10-14";
-  newer.recorded_at = "2026-10-14T09:00:00+08:00";
-  newer.stocks[0].decision_price = 117.25;
-  await page.route(monitorEndpoint, (route) => {
-    const date = new URL(route.request().url()).searchParams.get("date");
-    return route.fulfill({ json: date === "2026-10-13" ? makeStrategyMonitor() : newer });
+test("策略定義讀取失敗：決策仍顯示，虛擬碼與參數區可重試", async ({ page }) => {
+  let requests = 0;
+  await mockApi(page, {
+    definition: () => {
+      requests += 1;
+      return requests === 1 ? { status: 500, json: { error: "boom" } } : { json: makeStrategyDefinition() };
+    },
   });
   await page.goto("/strategy_monitor");
-  await expect(stockArticle(page)).toContainText("117.25");
-  const date = page.getByLabel("決策日期", { exact: true });
-  await expect(date.locator("option:checked")).toContainText("2026-10-14");
-  const previous = page.getByRole("button", { name: "前一次", exact: true });
-  await expect(previous).toBeEnabled();
-  await previous.click();
-  await expect(date).toHaveValue("2026-10-13");
-  await expect(stockArticle(page)).toContainText("116.40");
-  await expect(stockArticle(page)).not.toContainText("117.25");
+  await expect(card(page, "00830")).toBeVisible();
+  await expect(page.getByText("無法載入策略說明")).toHaveCount(2);
+  await expect(page.getByRole("heading", { level: 2, name: "名詞解釋" })).toHaveCount(0);
+  await page.getByRole("button", { name: "重新載入", exact: true }).first().click();
+  await expect(page.getByRole("table", { name: "各檔參數" })).toBeVisible();
+  await expect(rule(page, "sell.stop")).toBeVisible();
+  await expect(page.getByText("無法載入策略說明")).toHaveCount(0);
 });
 
-test("載入其他日期時立即移除舊日期圖表，日期選擇器仍可見", async ({ page }) => {
-  await mockHistory(page);
-  let releaseRequest: (() => void) | undefined;
-  const pending = new Promise<void>((resolve) => { releaseRequest = resolve; });
-  await page.route(monitorEndpoint, (route) => {
-    const date = new URL(route.request().url()).searchParams.get("date");
-    return date === "2026-10-12"
-      ? pending.then(() => route.fulfill({ json: makeReconstructedMonitor() }))
-      : route.fulfill({ json: makeStrategyMonitor() });
+test("決策日清單讀取失敗：最新決策仍顯示，重試後可選歷史日期", async ({ page }) => {
+  let requests = 0;
+  await mockApi(page, {
+    history: () => {
+      requests += 1;
+      return requests === 1 ? { status: 503, json: { error: "temporary" } } : { json: makeStrategyMonitorHistory() };
+    },
   });
   await page.goto("/strategy_monitor");
-  await expect(stockArticle(page)).toContainText("116.40");
-  await page.getByLabel("決策日期", { exact: true }).selectOption("2026-10-12");
+  await expect(card(page, "00830")).toBeVisible();
+  await expect(page.getByText("決策日清單暫時無法載入")).toBeVisible();
+  await expect(page.getByText("無法載入決策清單")).toBeVisible();
+  await expect(page.getByRole("button", { name: "前一天", exact: true })).toBeDisabled();
+
+  await page.getByRole("alert").getByRole("button", { name: "重試" }).click();
+  await expect(page.getByText("決策日清單暫時無法載入")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "前一天", exact: true })).toBeEnabled();
+  await expect(dateSelect(page).locator(`option[value="${PROBE_DATE}"]`)).toHaveCount(1);
+});
+
+test("載入中顯示骨架，決策回來後換成卡片", async ({ page }) => {
+  let release: (() => void) | undefined;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await mockApi(page, {
+    monitor: async () => {
+      await pending;
+      return { json: makeStrategyMonitor() };
+    },
+  });
+  await page.goto("/strategy_monitor");
   try {
-    await expect(page.getByLabel("決策日期", { exact: true })).toBeVisible();
-    await expect(page.getByLabel("決策日期", { exact: true })).toHaveValue("2026-10-12");
-    await expect(stockArticle(page)).toHaveCount(0);
+    await expect(page.getByRole("status", { name: "載入決策" })).toBeVisible();
+    await expect(page.getByRole("article")).toHaveCount(0);
+    await expect(page.getByRole("table", { name: "各檔參數" })).toBeVisible();
   } finally {
-    releaseRequest?.();
+    release?.();
   }
-  await expect(stockArticle(page)).toContainText("104.40");
+  await expect(card(page, "00830")).toBeVisible();
+  await expect(page.getByRole("status", { name: "載入決策" })).toHaveCount(0);
 });
 
-test("所選日期失敗不顯示舊圖，仍可從日期工具列返回最新決策", async ({ page }) => {
-  await mockHistory(page);
-  await page.route(monitorEndpoint, (route) => {
-    const date = new URL(route.request().url()).searchParams.get("date");
-    return date === "2026-10-12"
-      ? route.fulfill({ status: 503, json: { error: "This date could not be loaded" } })
-      : route.fulfill({ json: makeStrategyMonitor() });
-  });
+test("00830 當天沒有行情：卡片顯示無法評估，價格是破折號而不是 0", async ({ page }) => {
+  await mockApi(page, { monitor: () => ({ json: makeUnavailableStockMonitor() }) });
   await page.goto("/strategy_monitor");
-  await expect(stockArticle(page)).toContainText("116.40");
-  const date = page.getByLabel("決策日期", { exact: true });
-  await date.selectOption("2026-10-12");
-  await expect(page.getByRole("button", { name: "重新載入", exact: true })).toBeVisible();
-  await expect(stockArticle(page)).toHaveCount(0);
-  await expect(date).toBeVisible();
-  await expect(date).toHaveValue("2026-10-12");
-  await page.getByRole("button", { name: "最新決策", exact: true }).click();
-  await expect(stockArticle(page)).toBeVisible();
-  await expect(stockArticle(page)).toContainText("116.40");
+  const second = card(page, "00830");
+  await expect(second).toContainText("無法評估");
+  await expect(second).toContainText("開盤 —");
+  await expect(second).toContainText("無法評估：今天沒有 00830 的開盤行情。");
+  await expect(second).not.toContainText("NaN");
+  await expect(second.locator("[data-side]")).toHaveCount(0);
+  // 沒有狀態的欄位在狀態表顯示破折號。
+  await expect(page.getByRole("table", { name: "決策後各檔的目前狀態" }).getByRole("row", { name: /^持股 / })).toContainText("—");
 });
 
-test("日期索引有紀錄但快照不存在時，不沿用其他日期的圖表", async ({ page }) => {
-  await mockHistory(page);
-  await page.route(monitorEndpoint, (route) => {
-    const date = new URL(route.request().url()).searchParams.get("date");
-    return date === "2026-10-12"
-      ? route.fulfill({ status: 404, json: { error: "No saved decision for this date" } })
-      : route.fulfill({ json: makeStrategyMonitor() });
-  });
+test("全域金額倍率只改帳戶與委託金額，不改股價、股數與百分比", async ({ page }) => {
+  await mockApi(page);
   await page.goto("/strategy_monitor");
-  await expect(stockArticle(page)).toBeVisible();
-  await page.getByLabel("決策日期", { exact: true }).selectOption("2026-10-12");
-  await expect(stockArticle(page)).toHaveCount(0);
-  await expect(page.getByLabel("決策日期", { exact: true })).toHaveValue("2026-10-12");
-  await expect(page.getByRole("button", { name: "最新決策", exact: true })).toBeEnabled();
-});
+  const account = page.getByLabel("帳戶總覽");
+  await expect(account).toContainText(twd(1074580.25));
 
-test("不可用的歷史日期顯示該日原因，仍能選擇其他日期", async ({ page }) => {
-  await mockMonitor(page);
-  await page.goto("/strategy_monitor");
-  await expect(stockArticle(page)).toBeVisible();
-  await page.getByLabel("決策日期", { exact: true }).selectOption("2026-10-08");
-  await expect(page.getByText(makeUnavailableHistoryMonitor().message, { exact: true })).toBeVisible();
-  await expect(stockArticle(page)).toHaveCount(0);
-  await expect(page.getByLabel("決策日期", { exact: true })).toBeVisible();
-  await page.getByLabel("決策日期", { exact: true }).selectOption("2026-10-12");
-  await expect(stockArticle(page)).toContainText("104.40");
-});
-
-test("背景取得較新日期不會把使用者選中的歷史決策切回最新", async ({ page }) => {
-  await page.clock.install({ time: new Date("2026-10-13T01:00:00+08:00") });
-  let historyRequests = 0;
-  await page.route(historyEndpoint, (route) => {
-    historyRequests += 1;
-    const snapshots = [makeStrategyMonitor(), makeReconstructedMonitor(), makeUnavailableHistoryMonitor()];
-    if (historyRequests > 1) {
-      const newer = makeStrategyMonitor();
-      newer.decision_date = "2026-10-14";
-      snapshots.unshift(newer);
-    }
-    return route.fulfill({ json: makeStrategyMonitorHistory(snapshots) });
-  });
-  await page.route(monitorEndpoint, (route) => {
-    const date = new URL(route.request().url()).searchParams.get("date");
-    return route.fulfill({ json: date === "2026-10-12" ? makeReconstructedMonitor() : makeStrategyMonitor() });
-  });
-  await page.goto("/strategy_monitor");
-  await expect(stockArticle(page)).toBeVisible();
-  await page.getByLabel("決策日期", { exact: true }).selectOption("2026-10-12");
-  await expect(stockArticle(page)).toContainText("104.40");
-  await page.clock.runFor(3_000);
-  await page.clock.fastForward(65_000);
-  await expect.poll(() => historyRequests).toBeGreaterThan(1);
-  await expect(page.getByLabel("決策日期", { exact: true })).toHaveValue("2026-10-12");
-  await expect(stockArticle(page)).toContainText("104.40");
-  await expect(stockArticle(page)).not.toContainText("116.40");
-});
-
-test("自動最新的背景更新失敗仍保留已取得快照並提示未更新", async ({ page }) => {
-  await page.clock.install({ time: new Date("2026-10-13T01:00:00+08:00") });
-  await mockHistory(page);
-  let requests = 0;
-  await page.route(monitorEndpoint, (route) => {
-    requests += 1;
-    return requests === 1
-      ? route.fulfill({ json: makeStrategyMonitor() })
-      : route.fulfill({ status: 503, json: { error: "temporary unavailable" } });
-  });
-  await page.goto("/strategy_monitor");
-  await expect(stockArticle(page)).toContainText("116.40");
-  // Run initial request cleanup before fast-forwarding the 60-second poll.
-  await page.clock.runFor(3_000);
-  await page.clock.fastForward(65_000);
-  await expect.poll(() => requests).toBeGreaterThan(1);
-  await expect(page.getByRole("alert").filter({ hasText: "更新失敗" })).toBeVisible();
-  await expect(page.getByLabel("決策日期", { exact: true })).toHaveValue("");
-  await expect(stockArticle(page)).toContainText("116.40");
-});
-
-test("歷史清單失敗不阻擋最新快照，重試後可選歷史日期", async ({ page }) => {
-  let requests = 0;
-  await page.route(historyEndpoint, (route) => {
-    requests += 1;
-    return requests === 1
-      ? route.fulfill({ status: 503, json: { error: "temporary unavailable" } })
-      : route.fulfill({ json: makeStrategyMonitorHistory() });
-  });
-  await page.route(monitorEndpoint, (route) => route.fulfill({ json: makeStrategyMonitor() }));
-  await page.goto("/strategy_monitor");
-  await expect(stockArticle(page)).toContainText("116.40");
-  await page.getByRole("button", { name: "重試歷史清單", exact: true }).click();
-  await expect(page.getByLabel("決策日期", { exact: true }).locator('option[value="2026-10-12"]')).toHaveCount(1);
-  await expect(page.getByRole("button", { name: "前一次", exact: true })).toBeEnabled();
-  await expect(stockArticle(page)).toContainText("116.40");
-});
-
-test("重建尚在進行時呈現已完成數與進度訊息，已保存日期仍可閱讀", async ({ page }) => {
-  const history = makeStrategyMonitorHistory();
-  history.backfill = { status: "running", completed: 2, total: 8, message: "歷史資料正在逐日重建。" };
-  await mockMonitor(page, makeStrategyMonitor(), history);
-  await page.goto("/strategy_monitor");
-  const progress = page.getByRole("status", { name: "歷史重建進度" });
-  await expect(progress).toContainText(/2\s*\/\s*8/);
-  await expect(progress).toContainText("歷史資料正在逐日重建。");
-  await expect(stockArticle(page)).toBeVisible();
-  await page.getByLabel("決策日期", { exact: true }).selectOption("2026-10-12");
-  await expect(stockArticle(page)).toContainText("104.40");
-});
-
-test("重建失敗顯示後端原因且不影響已保存的原始決策", async ({ page }) => {
-  const history = makeStrategyMonitorHistory();
-  history.backfill = { status: "failed", completed: 2, total: 8, message: "歷史價格缺漏，重建作業暫時中止。" };
-  await mockMonitor(page, makeStrategyMonitor(), history);
-  await page.goto("/strategy_monitor");
-  await expect(page.getByText("歷史價格缺漏，重建作業暫時中止。", { exact: true })).toBeVisible();
-  await expect(stockArticle(page)).toContainText("116.40");
-  await expect(page.getByLabel("決策日期", { exact: true })).toBeVisible();
-});
-
-test("手機版策略監控沒有水平溢位", async ({ page }, testInfo) => {
-  await page.setViewportSize({ width: 375, height: 812 });
-  await mockMonitor(page);
-  await page.goto("/strategy_monitor");
-  await expect(stockArticle(page)).toBeVisible();
-  await expect(page.getByRole("navigation", { name: "主導覽" }).getByRole("link", { name: "策略監控", exact: true })).toBeInViewport();
-  await expect(stockArticle(page).getByRole("heading", { name: "買入策略", exact: true })).toBeVisible();
-  await expect(stockArticle(page).getByRole("heading", { name: "賣出策略", exact: true })).toBeVisible();
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-  );
-  expect(overflow).toBeLessThanOrEqual(1);
-  await page.screenshot({ path: testInfo.outputPath("strategy-mobile.png") });
-  await page.screenshot({ path: testInfo.outputPath("strategy-mobile-full.png"), fullPage: true });
-  await page.getByLabel("決策日期", { exact: true }).selectOption("2026-10-12");
-  await expect(stockArticle(page)).toContainText("104.40");
-  await expect(page.getByLabel("決策日期", { exact: true })).toHaveValue("2026-10-12");
-  const historyOverflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-  );
-  expect(historyOverflow).toBeLessThanOrEqual(1);
-  await page.screenshot({ path: testInfo.outputPath("strategy-history-mobile.png") });
-  await page.getByRole("button", { name: "最新決策", exact: true }).click();
-  await expect(page.getByLabel("決策日期", { exact: true })).toHaveValue("");
-});
-
-test("切換既有金額倍率不會改變股價、百分比與冷卻天數", async ({ page }) => {
-  await mockMonitor(page);
-  await page.route("**/api/get_performance_summary", (route) => route.fulfill({ json: performanceSummaryFixture }));
-  await page.goto("/strategy_monitor");
-  const firstStock = stockArticle(page);
-  await expect(firstStock).toContainText("116.40");
   await page.getByRole("button", { name: /金額.*1×/ }).click();
   const settings = page.getByRole("dialog", { name: "金額縮放倍率" });
   await settings.getByLabel("手動設定倍率", { exact: true }).fill("10");
   await settings.getByRole("button", { name: "套用", exact: true }).click();
   await expect(settings.getByRole("status")).toContainText("已套用 10×");
   await settings.getByRole("button", { name: "關閉設定" }).click();
-  await expect(firstStock).toContainText("116.40");
-  await expect(firstStock).toContainText(/3(?:\.0+)?%/);
-  await expect(firstStock).toContainText(/8(?:\.0+)?%/);
-  await expect(firstStock).toContainText("剩餘 2 天");
-  await expect(firstStock.locator("header").getByText("$116.40", { exact: true })).toBeVisible();
-  const entryGate = firstStock.getByRole("listitem").filter({
-    has: page.getByRole("heading", { name: "進場價格", exact: true }),
+
+  await expect(account).toContainText(twd(1074580.25, 10));
+  await expect(account).toContainText(`${twd(407139.8, 10)}→${twd(456936.25, 10)}`);
+  const sell = card(page, "00830").locator('[data-side="sell"]');
+  await expect(sell).toContainText(`@ 20.35 = ${twd(49796.45, 10)}`);
+  await expect(sell).toContainText("賣出 2,447 股");
+  await expect(card(page, "00631L")).toContainText("開盤 105.40");
+  await expect(page.getByRole("table", { name: "決策後各檔的目前狀態" })).toContainText("5,860 股（57.5%）");
+});
+
+test("背景更新不會把使用者選定的歷史日期切回最新", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-11-20T10:00:00+08:00") });
+  let historyRequests = 0;
+  await mockApi(page, {
+    history: () => {
+      historyRequests += 1;
+      return { json: makeStrategyMonitorHistory() };
+    },
   });
-  await expect(entryGate.getByText("$116.40", { exact: true })).toBeVisible();
-  await expect(entryGate.getByText("< $118.80", { exact: true })).toBeVisible();
-  const cashGate = firstStock.getByRole("listitem").filter({
-    has: page.getByRole("heading", { name: "可用現金", exact: true }),
+  await page.goto("/strategy_monitor");
+  await expect(card(page, "00830")).toBeVisible();
+  await dateSelect(page).selectOption(PROBE_DATE);
+  await expect(card(page, "00830")).toContainText("空頭試單第 1 階");
+
+  await page.clock.runFor(3_000);
+  await page.clock.fastForward(65_000);
+  await expect.poll(() => historyRequests).toBeGreaterThan(1);
+  await expect(dateSelect(page)).toHaveValue(PROBE_DATE);
+  await expect(card(page, "00830")).toContainText("空頭試單第 1 階");
+  await expect(card(page, "00830")).not.toContainText("停利出場");
+});
+
+test("自動最新的背景更新失敗：保留上次的決策並提示", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-11-20T10:00:00+08:00") });
+  let requests = 0;
+  await mockApi(page, {
+    monitor: () => {
+      requests += 1;
+      return requests === 1 ? { json: makeStrategyMonitor() } : { status: 503, json: { error: "temporary" } };
+    },
   });
-  await expect(cashGate.getByText("$250,000.00", { exact: true })).toBeVisible();
-  const drawdownGate = firstStock.getByRole("listitem").filter({
-    has: page.getByRole("heading", { name: "峰值回落", exact: true }),
-  });
-  await expect(drawdownGate.getByText("3.00%", { exact: true })).toBeVisible();
-  await expect(drawdownGate.getByText("≥ 8.00%", { exact: true })).toBeVisible();
+  await page.goto("/strategy_monitor");
+  await expect(card(page, "00830")).toContainText("停利出場");
+
+  await page.clock.runFor(3_000);
+  await page.clock.fastForward(65_000);
+  await expect.poll(() => requests).toBeGreaterThan(1);
+  await expect(page.getByRole("alert").filter({ hasText: "更新失敗" })).toBeVisible();
+  await expect(dateSelect(page)).toHaveValue(LATEST_DATE);
+  await expect(card(page, "00830")).toContainText("停利出場");
 });
 
-test("修正版讓原本不可用日期恢復圖表，畫面只提供有效修正版", async ({ page }, testInfo) => {
-  const requests = await mockRevisionMonitor(page, { correctedLatest: true });
+test("手機版（390px）：沒有水平溢位，表格仍並排對照兩檔，標記換行顯示", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockApi(page);
   await page.goto("/strategy_monitor");
-  await expect(stockArticle(page)).toContainText("104.40");
-  await expect(page.getByLabel("紀錄版本", { exact: true })).toHaveCount(0);
-  await expect(page.getByText(/歷史重建\s*·\s*修正版/).first()).toBeVisible();
-  await expect(cashCondition(page).getByText("$24,998.87", { exact: true })).toBeVisible();
-  await expect(page.getByText(makeInitialRevisionMonitor("2026-10-08").message, { exact: true })).toHaveCount(0);
-  await expect(page.getByLabel("決策日期", { exact: true })).toHaveValue("");
-  await page.getByText("查看重建依據與資料限制", { exact: true }).click();
-  await expect(page.getByLabel("紀錄來源說明")).not.toContainText("可切換查看");
-  await expect(page.getByLabel("紀錄來源說明")).toContainText("初版紀錄完整保留。");
-  await expect(page.getByText(reconstructedWarning, { exact: true })).toBeVisible();
-  await expect(page.getByText("初版紀錄仍可由上方切換查看。", { exact: false })).toHaveCount(0);
-  expect(requests.length).toBeGreaterThan(0);
-  expect(requests.every((request) => request.date === null && request.revision === null)).toBe(true);
-  await page.screenshot({ path: testInfo.outputPath("strategy-corrected-revision.png") });
-});
+  await expect(card(page, "00830")).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "主導覽" }).getByRole("link", { name: "策略監控" })).toBeInViewport();
+  expect(await horizontalOverflow(page)).toBeLessThanOrEqual(1);
 
-test("日期索引仍是初版時，省略版本查詢以取得已保存的修正版", async ({ page }) => {
-  const requests = await mockRevisionMonitor(page, { staleIndex: true });
-  await page.goto("/strategy_monitor");
-  await expect(stockArticle(page)).toBeVisible();
-  await page.getByLabel("決策日期", { exact: true }).selectOption("2026-10-12");
-  await expect(cashCondition(page).getByText("$24,998.87", { exact: true })).toBeVisible();
-  await expect(cashCondition(page)).not.toContainText("25,000.00");
-  await expect(page.getByLabel("決策日期", { exact: true })).toHaveValue("2026-10-12");
-  await expect(page.getByLabel("紀錄版本", { exact: true })).toHaveCount(0);
-  await expect(page.getByText(/歷史重建\s*·\s*修正版/).first()).toBeVisible();
-  expect(requests).toContainEqual({ date: "2026-10-12", revision: null });
-  expect(requests.some((request) => request.revision === "initial")).toBe(false);
-});
+  // 預設狀態的手機全頁截圖（名詞解釋與不動作清單都還收合）。
+  await shot(page, testInfo, "mobile.png");
 
-test("切日期、前後與最新決策都維持各日有效版本，不請求初版", async ({ page }) => {
-  const requests = await mockRevisionMonitor(page);
-  await page.goto("/strategy_monitor");
-  await expect(stockArticle(page)).toBeVisible();
-  const date = page.getByLabel("決策日期", { exact: true });
-  await date.selectOption("2026-10-12");
-  await expect(cashCondition(page).getByText("$24,998.87", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "前一次", exact: true }).click();
-  await expect(date).toHaveValue("2026-10-08");
-  await expect(cashCondition(page).getByText("$24,998.87", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "前一次", exact: true })).toBeDisabled();
-  await expect(page.getByText(makeInitialRevisionMonitor("2026-10-08").message, { exact: true })).toHaveCount(0);
-  await page.getByRole("button", { name: "後一次", exact: true }).click();
-  await expect(date).toHaveValue("2026-10-12");
-  await expect(cashCondition(page).getByText("$24,998.87", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "最新決策", exact: true }).click();
-  await expect(date).toHaveValue("");
-  await expect(stockArticle(page)).toContainText("116.40");
-  await expect(page.getByText("原始決策快照")).toBeVisible();
-  await expect(page.getByRole("button", { name: "後一次", exact: true })).toBeDisabled();
-  await date.selectOption("2026-10-12");
-  await expect(cashCondition(page).getByText("$24,998.87", { exact: true })).toBeVisible();
-  await expect(page.getByLabel("紀錄版本", { exact: true })).toHaveCount(0);
-  expect(requests).toContainEqual({ date: "2026-10-12", revision: "ledger-cashflow-v2" });
-  expect(requests).toContainEqual({ date: "2026-10-08", revision: "ledger-cashflow-v2" });
-  expect(requests.some((request) => request.revision === "initial")).toBe(false);
-});
+  // 參數表在窄螢幕仍是表格：兩檔的欄標題都在畫面內，同一列的兩個值左右並排。
+  const params = page.getByRole("table", { name: "各檔參數" });
+  await params.scrollIntoViewIfNeeded();
+  await expect(params.getByRole("columnheader", { name: "00631L" })).toBeInViewport();
+  await expect(params.getByRole("columnheader", { name: "00830" })).toBeInViewport();
+  const row = params.getByRole("row", { name: "牛熊均線 45 天 240 天", exact: true });
+  const [left, right] = await Promise.all([
+    row.getByRole("cell").nth(0).boundingBox(),
+    row.getByRole("cell").nth(1).boundingBox(),
+  ]);
+  expect(left && right && Math.abs(left.y - right.y) < 2 && right.x > left.x).toBe(true);
 
-test("修正版載入失敗顯示錯誤，重試也不退回初版或殘留其他日期圖表", async ({ page }) => {
-  const requests = await mockRevisionMonitor(page, { correctedStatus: 503 });
-  await page.goto("/strategy_monitor");
-  await expect(stockArticle(page)).toBeVisible();
-  await page.getByLabel("決策日期", { exact: true }).selectOption("2026-10-12");
-  const retry = page.getByRole("button", { name: "重新載入", exact: true });
-  await expect(retry).toBeVisible();
-  await expect(stockArticle(page)).toHaveCount(0);
-  await expect(page.getByLabel("紀錄版本", { exact: true })).toHaveCount(0);
-  await expect(page.getByLabel("決策日期", { exact: true })).toHaveValue("2026-10-12");
-  const failedRequests = requests.filter((request) => request.date === "2026-10-12").length;
-  await retry.click();
-  await expect.poll(() => requests.filter((request) => request.date === "2026-10-12").length).toBeGreaterThan(failedRequests);
-  await expect(retry).toBeEnabled();
-  await expect(stockArticle(page)).toHaveCount(0);
-  expect(requests.filter((request) => request.date === "2026-10-12").every((request) => request.revision === "ledger-cashflow-v2")).toBe(true);
-  expect(requests.some((request) => request.revision === "initial")).toBe(false);
-  await page.getByRole("button", { name: "最新決策", exact: true }).click();
-  await expect(stockArticle(page)).toContainText("116.40");
-});
+  // 展開名詞、切換過去日期與展開不動作清單後仍無溢位。
+  await page.locator("details#glossary").getByRole("heading", { name: "名詞解釋" }).click();
+  await dateSelect(page).selectOption(PROBE_DATE);
+  await expect(card(page, "00830")).toContainText("空頭試單第 1 階");
+  await page.getByRole("button", { name: /顯示不動作的日子/ }).click();
+  expect(await horizontalOverflow(page)).toBeLessThanOrEqual(1);
 
-test("手機只顯示修正版且沒有版本選單或水平溢位", async ({ page }, testInfo) => {
-  await page.setViewportSize({ width: 375, height: 812 });
-  const requests = await mockRevisionMonitor(page);
-  await page.goto("/strategy_monitor");
-  await expect(stockArticle(page)).toBeVisible();
-  await page.getByLabel("決策日期", { exact: true }).selectOption("2026-10-12");
-  await expect(cashCondition(page).getByText("$24,998.87", { exact: true })).toBeVisible();
-  await expect(page.getByLabel("紀錄版本", { exact: true })).toHaveCount(0);
-  await expect(page.getByText(/歷史重建\s*·\s*修正版/).first()).toBeVisible();
-  await expect(page.getByRole("navigation", { name: "主導覽" }).getByRole("link", { name: "策略監控", exact: true })).toBeInViewport();
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-  );
-  expect(overflow).toBeLessThanOrEqual(1);
-  expect(requests.some((request) => request.revision === "initial")).toBe(false);
-  await page.screenshot({ path: testInfo.outputPath("strategy-corrected-only-mobile.png") });
+  await page.getByRole("button", { name: "回到最新" }).first().click();
+  await expect(card(page, "00830")).toContainText("停利出場");
+  expect(await horizontalOverflow(page)).toBeLessThanOrEqual(1);
 });

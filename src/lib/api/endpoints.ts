@@ -1,7 +1,11 @@
 /** 後端業務端點的型別化包裝（路徑對應 internal/server/server.go）。 */
 
 import { apiGet } from "./client";
-import type { StrategyMonitor, StrategyMonitorHistory } from "./strategy-types";
+import type {
+  StrategyDefinition,
+  StrategyMonitor,
+  StrategyMonitorHistory,
+} from "./strategy-types";
 import type {
   PerformanceHistoryPoint,
   PerformanceSummary,
@@ -18,18 +22,23 @@ export const ENDPOINTS = {
   history: "/api/get_stock_history_data",
   performance: "/api/get_performance_summary",
   performanceHistory: "/api/get_performance_history",
+  strategyDefinition: "/api/get_strategy_definition",
   strategyMonitor: "/api/get_strategy_monitor",
   strategyMonitorHistory: "/api/get_strategy_monitor_history",
 } as const;
 
-export function getStrategyMonitor(date?: string, revision?: string, signal?: AbortSignal): Promise<StrategyMonitor> {
-  const params = new URLSearchParams();
-  if (date) params.set("date", date);
-  if (revision) params.set("revision", revision);
-  const query = params.size ? `?${params}` : "";
+/** 取得目前策略的虛擬碼、參數表與名詞解釋（隨後端設定產生，與是否已有決策無關）。 */
+export function getStrategyDefinition(signal?: AbortSignal): Promise<StrategyDefinition> {
+  return apiGet<StrategyDefinition>(ENDPOINTS.strategyDefinition, signal);
+}
+
+/** 取得某個決策日的決策快照；省略日期時為最新一次決策。 */
+export function getStrategyMonitor(date?: string, signal?: AbortSignal): Promise<StrategyMonitor> {
+  const query = date ? `?${new URLSearchParams({ date }).toString()}` : "";
   return apiGet<StrategyMonitor>(`${ENDPOINTS.strategyMonitor}${query}`, signal);
 }
 
+/** 取得決策日清單（由新到舊）與回放進度（已處理到哪一天、行情到哪一天）。 */
 export function getStrategyMonitorHistory(signal?: AbortSignal): Promise<StrategyMonitorHistory> {
   return apiGet<StrategyMonitorHistory>(ENDPOINTS.strategyMonitorHistory, signal);
 }
