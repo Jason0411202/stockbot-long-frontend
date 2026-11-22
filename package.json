@@ -13,7 +13,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "mock:backend": "node --experimental-strip-types scripts/mock-backend.mjs"
   },
   "dependencies": {
     "chart.js": "^4.4.8",

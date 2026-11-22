@@ -11,7 +11,7 @@ const SWR_OPTIONS = {
   shouldRetryOnError: false,
 } as const;
 
-/** 取得策略績效摘要（本金明細 + 模擬帳本現況 + 回測 scorecard）。 */
+/** 取得策略績效摘要（本金明細 + 模擬帳本現況 + 全期回測對照）。 */
 export function usePerformanceSummary() {
   const { data, error, isLoading } = useSWR<PerformanceSummary>(
     "performance_summary",

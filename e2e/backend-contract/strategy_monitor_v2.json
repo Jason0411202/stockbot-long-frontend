@@ -1,0 +1,275 @@
+{
+  "schema_version": 2,
+  "strategy_version": "9f2c1ab:5d0e7b3c91a4",
+  "decision_date": "2026-11-18",
+  "indicator_date": "2026-11-17",
+  "recorded_at": "2026-11-18T01:15:03Z",
+  "execution_mode": "live",
+  "decision_price_basis": "open",
+  "account": {
+    "cash_before": 905969.5,
+    "equity": 1065361.85,
+    "cash_after": 887832,
+    "holding_value_after": 177529.85
+  },
+  "stocks": [
+    {
+      "stock_id": "00631L",
+      "status": "evaluated",
+      "decision_price": 28,
+      "bull": false,
+      "headline": "不動作：停利後封鎖中，等跌到新的一階或變回多頭。",
+      "order": null,
+      "path": [
+        {
+          "line": "regime.bull",
+          "status": "no",
+          "detail": "最新收盤 26.86 沒有高於 45 日均線 35.79"
+        },
+        {
+          "line": "regime.bear",
+          "status": "yes",
+          "detail": ""
+        },
+        {
+          "line": "sell.stop",
+          "status": "skip",
+          "detail": "沒有持股"
+        },
+        {
+          "line": "sell.trim",
+          "status": "skip",
+          "detail": "沒有持股"
+        },
+        {
+          "line": "buy.sold_today",
+          "status": "no",
+          "detail": ""
+        },
+        {
+          "line": "buy.cooldown",
+          "status": "no",
+          "detail": "已過停利後冷卻"
+        },
+        {
+          "line": "buy.bull",
+          "status": "skip",
+          "detail": ""
+        },
+        {
+          "line": "buy.bear",
+          "status": "yes",
+          "detail": ""
+        },
+        {
+          "line": "buy.bear.probe",
+          "status": "no",
+          "detail": "跌深 33.2%，還沒到第 1 階（34%）"
+        },
+        {
+          "line": "buy.bear.blocked",
+          "status": "yes",
+          "detail": "停利之後還沒再買過，等跌到新的一階或變回多頭"
+        },
+        {
+          "line": "buy.bear.regular",
+          "status": "skip",
+          "detail": ""
+        }
+      ],
+      "state": [
+        {
+          "id": "regime",
+          "label": "多空",
+          "value": "空頭",
+          "note": "最新收盤 26.86 沒有高於 45 日均線 35.79"
+        },
+        {
+          "id": "holding",
+          "label": "持股",
+          "value": "無持股",
+          "note": "上限 60%"
+        },
+        {
+          "id": "stop",
+          "label": "停利線",
+          "value": "無",
+          "note": "目前沒有持股"
+        },
+        {
+          "id": "depth",
+          "label": "跌深",
+          "value": "33.2%（未到第 1 階）",
+          "note": "近一年最高收盤 41.89；這段空頭已試到第 1 階"
+        },
+        {
+          "id": "cooldown",
+          "label": "停利後冷卻",
+          "value": "無",
+          "note": "上次停利 2026-11-17"
+        },
+        {
+          "id": "block",
+          "label": "停利後封鎖",
+          "value": "封鎖中",
+          "note": "空頭時不做一般買進，等跌到新的一階，或變回多頭"
+        },
+        {
+          "id": "regular",
+          "label": "下次一般買進",
+          "value": "2026-11-23 起",
+          "note": "上次一般買進 2026-11-09，間隔 14 天"
+        },
+        {
+          "id": "entry",
+          "label": "短均線",
+          "value": "30.08（6 日）",
+          "note": "空頭買價上限 30.08"
+        }
+      ]
+    },
+    {
+      "stock_id": "00830",
+      "status": "evaluated",
+      "decision_price": 72.55,
+      "bull": false,
+      "headline": "空頭一般買進：距上次一般買進 29 天（≥ 14 天），開盤 72.55 低於短均線 72.81；用剩餘現金的 2%。",
+      "order": {
+        "side": "buy",
+        "rule": "buy.bear.regular",
+        "tag": "buy:bear",
+        "tier": 0,
+        "shares": 250,
+        "price": 72.55,
+        "amount": 18137.5
+      },
+      "path": [
+        {
+          "line": "regime.bull",
+          "status": "no",
+          "detail": "最新收盤 71.00 沒有高於 240 日均線 73.66"
+        },
+        {
+          "line": "regime.bear",
+          "status": "yes",
+          "detail": ""
+        },
+        {
+          "line": "sell.stop",
+          "status": "no",
+          "detail": "開盤 72.55 高於停利線 67.71"
+        },
+        {
+          "line": "sell.trim",
+          "status": "no",
+          "detail": "今天沒有轉空頭"
+        },
+        {
+          "line": "buy.sold_today",
+          "status": "no",
+          "detail": ""
+        },
+        {
+          "line": "buy.cooldown",
+          "status": "no",
+          "detail": "已過停利後冷卻"
+        },
+        {
+          "line": "buy.bull",
+          "status": "skip",
+          "detail": ""
+        },
+        {
+          "line": "buy.bear",
+          "status": "yes",
+          "detail": ""
+        },
+        {
+          "line": "buy.bear.probe",
+          "status": "no",
+          "detail": "跌深 27.9% 在第 2 階，這段空頭已試到第 3 階，沒有新的一階"
+        },
+        {
+          "line": "buy.bear.blocked",
+          "status": "no",
+          "detail": ""
+        },
+        {
+          "line": "buy.bear.regular",
+          "status": "yes",
+          "detail": "買進 250 股"
+        },
+        {
+          "line": "limits.cap",
+          "status": "skip",
+          "detail": ""
+        },
+        {
+          "line": "limits.target",
+          "status": "skip",
+          "detail": ""
+        },
+        {
+          "line": "limits.daily",
+          "status": "skip",
+          "detail": ""
+        },
+        {
+          "line": "limits.min",
+          "status": "skip",
+          "detail": ""
+        }
+      ],
+      "state": [
+        {
+          "id": "regime",
+          "label": "多空",
+          "value": "空頭",
+          "note": "最新收盤 71.00 沒有高於 240 日均線 73.66"
+        },
+        {
+          "id": "holding",
+          "label": "持股",
+          "value": "2,447 股（16.7%）",
+          "note": "上限 19.73%"
+        },
+        {
+          "id": "stop",
+          "label": "停利線",
+          "value": "67.71",
+          "note": "持有高點 74.00 ×（1−8.5%）"
+        },
+        {
+          "id": "depth",
+          "label": "跌深",
+          "value": "27.9%（第 2 階）",
+          "note": "近一年最高收盤 100.60；這段空頭已試到第 3 階"
+        },
+        {
+          "id": "cooldown",
+          "label": "停利後冷卻",
+          "value": "無",
+          "note": "上次停利 2026-11-03"
+        },
+        {
+          "id": "block",
+          "label": "停利後封鎖",
+          "value": "無",
+          "note": ""
+        },
+        {
+          "id": "regular",
+          "label": "下次一般買進",
+          "value": "2026-12-02 起",
+          "note": "上次一般買進 2026-11-18，間隔 14 天"
+        },
+        {
+          "id": "entry",
+          "label": "短均線",
+          "value": "72.81（10 日）",
+          "note": "空頭買價上限 72.81"
+        }
+      ]
+    }
+  ]
+}

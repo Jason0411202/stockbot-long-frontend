@@ -18,15 +18,32 @@ export function getBackendBaseUrl(): string {
   return raw.trim().replace(/\/+$/, "");
 }
 
-/** API 呼叫錯誤；附帶 HTTP 狀態碼（若有）。 */
+/** API 呼叫錯誤；附帶 HTTP 狀態碼與後端錯誤代碼（若有）。 */
 export class ApiError extends Error {
   readonly status?: number;
+  /** 後端錯誤 body `{"error": "..."}` 的代碼，例如 strategy_monitor_unavailable；沒有時為 undefined。 */
+  readonly code?: string;
 
-  constructor(message: string, status?: number) {
+  constructor(message: string, status?: number, code?: string) {
     super(message);
     this.name = "ApiError";
     this.status = status;
+    this.code = code;
   }
+}
+
+/** 讀取非 2xx 回應 body 的 `error` 代碼；body 不是 JSON 或沒有該欄位時回傳 undefined。 */
+async function readErrorCode(response: Response): Promise<string | undefined> {
+  try {
+    const body: unknown = await response.json();
+    if (body && typeof body === "object" && "error" in body) {
+      const code = (body as { error: unknown }).error;
+      return typeof code === "string" ? code : undefined;
+    }
+  } catch {
+    // 非 JSON 回應（例如 proxy 的錯誤頁）沒有錯誤代碼。
+  }
+  return undefined;
 }
 
 /**
@@ -50,7 +67,11 @@ export async function apiGet<T>(path: string, signal?: AbortSignal): Promise<T> 
   }
 
   if (!response.ok) {
-    throw new ApiError(`後端回應 ${response.status}（${path}）`, response.status);
+    throw new ApiError(
+      `後端回應 ${response.status}（${path}）`,
+      response.status,
+      await readErrorCode(response),
+    );
   }
 
   try {

@@ -2,7 +2,7 @@
  * 前端 API 型別，鏡射後端 DTO（請與後端保持同步）：
  *   - internal/dto/portfolio.go    → UnrealizedGainLoss / RealizedGainLoss
  *   - internal/dto/market.go       → StockStatistic / StockHistoryPoint
- *   - internal/dto/performance.go  → PerformanceSummary（含回測 scorecard）
+ *   - internal/dto/performance.go  → PerformanceSummary（含全期回測對照）
  *
  * 後端以 snake_case 輸出 JSON，唯一例外是 `todayClosePrice`（camelCase，須保持原樣）。
  * 回測比率欄位以 JSONFloat 承載：邊界情況（NaN/±Inf、樣本不足）會序列化為 null，
@@ -115,7 +115,7 @@ export interface PerformanceSummary {
   backtest: BacktestPerformance | null;
 }
 
-/** 以 config 期初本金 + 每月注資跑歷史回測（策略 vs 買進持有）的績效輸出。 */
+/** 以 config 期初一次性本金跑全期回測（策略 vs 買進持有）的績效輸出。 */
 export interface BacktestPerformance {
   /** 回測起點 (YYYY-MM-DD；所有追蹤股票都已發行的最早日) */
   span_start: string;
@@ -123,44 +123,22 @@ export interface BacktestPerformance {
   span_end: string;
   /** 回測年數 (Actual/365) */
   years: number;
-  /** 回測投入本金合計（期初 + 期間注資） */
+  /** 回測投入本金合計（期初一次性本金） */
   total_in: number;
 
   /** 本策略全期績效 */
   strategy: ArmMetrics;
-  /** Buy & Hold 對照組（資金一解鎖就買滿） */
+  /** Buy & Hold 對照組（期初一次買滿） */
   buy_hold: ArmMetrics;
 
   /** 買入次數 */
   buys: number;
-  /** 賣出次數 */
+  /** 賣出次數（含停利出場與翻空減碼） */
   sells: number;
-  /** 移動停利賣出次數 */
+  /** 停利出場次數 */
   trail_sells: number;
-  /** 獲利了結賣出次數 */
-  profit_sells: number;
-  /** 現金不足被夾取跳過的買入次數 */
-  skipped: number;
   /** 策略期末閒置現金（現金尾巴） */
   final_cash: number;
-
-  /** 全期（等距取樣，最多 400 點）每日權益曲線：策略 vs 買進持有，供前端折線圖 */
-  equity_curve: EquityPoint[];
-  /** 多視窗 walk-forward 穩健性 scorecard */
-  walk_forward: WalkForwardScore;
-}
-
-/**
- * 回測權益曲線時間軸上的單一取樣點（供前端策略 vs 買進持有折線圖）。
- * 金額為當日總權益（現金 + 持股市值，含已注入資金）；長序列會被等距取樣以控制回應大小。
- */
-export interface EquityPoint {
-  /** 交易日 (YYYY-MM-DD) */
-  date: string;
-  /** 策略當日總權益 */
-  strat_equity: number;
-  /** Buy & Hold 當日總權益 */
-  bh_equity: number;
 }
 
 /** 一條權益曲線（策略 / B&H）在全期回測下的核心績效指標。比率欄位邊界可能為 null。 */
@@ -175,68 +153,8 @@ export interface ArmMetrics {
   max_drawdown: number | null;
   /** Calmar = MWR / |MaxDrawdown| */
   calmar: number | null;
-  /** 年化 Sortino（用 NAV 日報酬） */
-  sortino: number | null;
   /** 平均持股佔比（資金利用率） */
   avg_exposure: number | null;
-}
-
-/** 多視窗 walk-forward 評估的中位數指標與五道關卡（回答「這策略是否穩健」）。 */
-export interface WalkForwardScore {
-  /** 每個視窗長度（月） */
-  window_months: number;
-  /** 視窗步進（月） */
-  step_months: number;
-  /** 視窗總數 */
-  n_windows: number;
-
-  /** 中位 策略 MWR */
-  med_strat_mwr: number | null;
-  /** 中位 B&H MWR */
-  med_bh_mwr: number | null;
-  /** 中位 策略 MaxDD */
-  med_strat_max_drawdown: number | null;
-  /** 中位 B&H MaxDD */
-  med_bh_max_drawdown: number | null;
-  /** 中位 策略 Calmar（僅取有限值） */
-  med_strat_calmar: number | null;
-  /** 中位 B&H Calmar（僅取有限值） */
-  med_bh_calmar: number | null;
-  /** 策略 Calmar 勝 B&H 的視窗比例 */
-  calmar_win_rate: number | null;
-  /** 策略雙贏同曝險 Blend 的視窗比例（真擇時） */
-  blend_skill_rate: number | null;
-  /** 中位 報酬參與率（策略 MWR / B&H MWR） */
-  ret_participation: number | null;
-
-  /** G1：守住 B&H 七成報酬 */
-  g1_return_participation: boolean;
-  /** G2：回撤 <=60% B&H */
-  g2_risk_reduction: boolean;
-  /** G3：Calmar 勝率 >=70% */
-  g3_calmar_vs_bh: boolean;
-  /** G4：真擇時 >=50%（vs Blend） */
-  g4_skill: boolean;
-  /** G5：最差視窗回撤不輸 B&H */
-  g5_robustness: boolean;
-  /** G1~G4 全過（G5 為資訊性） */
-  overall_pass: boolean;
-}
-
-/**
- * GET /api/get_equity_history 的單筆回應：某交易日收盤後的真實帳戶權益快照。
- * 資料來源為線上引擎逐日寫入的 EquityHistory 表（升冪，等距取樣最多 400 點）；
- * 與回測 equity_curve 不同，此為「歷史帳本走勢」，隨上線運行逐日累積。
- */
-export interface LiveEquityPoint {
-  /** 交易日 (YYYY-MM-DD) */
-  date: string;
-  /** 當日閒置現金（未投入股市的預備現金） */
-  cash: number;
-  /** 當日持股市值（以當日或之前最近收盤價估） */
-  holding_value: number;
-  /** 當日總權益 = 現金 + 持股市值 */
-  total_equity: number;
 }
 
 /**
@@ -244,7 +162,7 @@ export interface LiveEquityPoint {
  * 同一條時間軸同時承載回測（模擬，全期皆有值）與模擬帳本（真實，go-live 後才有，之前為 null）。
  * 因回測每日依最新資料重跑、與模擬帳本共享右端（今天），故不拆成兩支端點。
  *
- * 契約見 docs/backend-request-performance-history.md（後端尚未實作前，以 mock 對接）。
+ * 契約見 docs/backend-request-performance-history.md。
  * 比率／倍數／報酬率欄位邊界可能為 null（對應後端 JSONFloat 的 NaN/±Inf）。
  * 模擬帳本欄位（cash…max_drawdown）在 go-live 之前為 null。
  */

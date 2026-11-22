@@ -1,198 +1,222 @@
 "use client";
 
-import Link from "next/link";
-import { useState } from "react";
+import { useCallback, useState } from "react";
+
 import { Button } from "@/components/ui/Button";
 import { MessageState, TableSkeleton } from "@/components/ui/feedback";
-import { useAmountScale } from "@/contexts/AmountScaleContext";
-import { useStrategyMonitor, useStrategyMonitorHistory } from "@/hooks/useStrategyMonitor";
-import { ApiError } from "@/lib/api/client";
-import type { ConditionStatus, DecisionStatus, StrategyCondition, StrategyDecision, StrategyMonitorStock } from "@/lib/api/strategy-types";
-import { formatCurrency, formatNumber, formatShares, scaleAmount } from "@/lib/format";
+import {
+  useStrategyDefinition,
+  useStrategyMonitor,
+  useStrategyMonitorDates,
+  useStrategyMonitorHistory,
+} from "@/hooks/useStrategyMonitor";
+import {
+  formatRecordedAt,
+  historySignature,
+  historyTotal,
+  knownLatestDate,
+  shortDate,
+  statusPill,
+  toSelection,
+} from "@/lib/strategy-history";
+import { classifySnapshot } from "@/lib/strategy-monitor";
+import type { StrategyMonitorHistory } from "@/lib/api/strategy-types";
+import { ALL_STOCKS } from "@/lib/strategy-path";
+
+import { Glossary } from "./Glossary";
+import { MonitorToolbar } from "./MonitorToolbar";
+import { ParamsSection } from "./ParamsSection";
+import { PseudocodeSection, StockFilter } from "./PseudocodeSection";
+import { RecentDecisions } from "./RecentDecisions";
+import { Section } from "./Section";
+import { SnapshotNotice } from "./SnapshotNotice";
+import { StateSection } from "./StateSection";
+import { TodayContent } from "./TodaySection";
 import styles from "./strategy.module.css";
-import { StrategyHistory } from "./StrategyHistory";
 
-const DECISION_LABELS: Record<DecisionStatus, string> = {
-  executed: "已執行", blocked: "等待條件", eligible: "條件成立", inactive: "不適用", unavailable: "資料不足",
-};
-const CONDITION_LABELS: Record<ConditionStatus, string> = {
-  passed: "已滿足", blocked: "未滿足", inactive: "不適用", unavailable: "資料不足",
-};
-const OPERATORS: Record<string, string> = { lt: "<", lte: "≤", gt: ">", gte: "≥", eq: "=", "<=": "≤", ">=": "≥" };
-
-function valueText(value: number | null, unit: string, scale = 1): string {
-  if (value === null || !Number.isFinite(value)) return "—";
-  switch (unit) {
-    case "price": return `$${new Intl.NumberFormat("zh-TW", { minimumFractionDigits: 2, maximumFractionDigits: 4 }).format(value)}`;
-    case "percent": return `${formatNumber(value)}%`;
-    case "days": return `${formatNumber(value, 0)} 天`;
-    case "shares": return `${formatShares(value)} 股`;
-    case "currency": case "amount": {
-      const amount = scaleAmount(value, scale);
-      return amount === null ? "—" : new Intl.NumberFormat("zh-TW", { style: "currency", currency: "TWD", minimumFractionDigits: 2, maximumFractionDigits: 4 }).format(amount);
-    }
-    case "ratio": case "multiple": return `${formatNumber(value)}×`;
-    case "boolean": return value === 1 ? "是" : "否";
-    case "regime": return value === 1 ? "多頭" : "空頭";
-    default: return formatNumber(value);
-  }
+/** 平滑捲動到頁內區塊；使用者偏好減少動態時直接跳過去。 */
+function scrollToSection(id: string) {
+  const target = document.getElementById(id);
+  if (!target) return;
+  const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  target.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
 }
 
-function timeText(value: string): string {
-  const date = new Date(value);
-  if (!Number.isFinite(date.getTime())) return "—";
-  return new Intl.DateTimeFormat("zh-TW", {
-    timeZone: "Asia/Taipei", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false,
-  }).format(date);
-}
-
-function Status({ status, condition = false }: { status: DecisionStatus | ConditionStatus; condition?: boolean }) {
-  const label = condition ? CONDITION_LABELS[status as ConditionStatus] : DECISION_LABELS[status as DecisionStatus];
-  return <span className={styles.status} data-status={status}><span aria-hidden="true">{status === "passed" || status === "executed" ? "✓" : status === "blocked" ? "○" : "·"}</span>{label ?? "未知狀態"}</span>;
-}
-
-/** A numeric axis with a threshold marker, never a probability or combined score. */
-function ThresholdChart({ condition }: { condition: StrategyCondition }) {
-  const { value, threshold, unit, status } = condition;
-  if (value === null || threshold === null || !Number.isFinite(value) || !Number.isFinite(threshold) || unit === "boolean" || unit === "regime" || status === "unavailable") return null;
-  const low = Math.min(0, value, threshold);
-  const high = Math.max(0, value, threshold);
-  const padding = (high - low || 1) * 0.12;
-  const axisMin = low < 0 ? low - padding : 0;
-  const axisMax = high + padding;
-  const position = (number: number) => Math.max(0, Math.min(100, (number - axisMin) / (axisMax - axisMin) * 100));
-  const currentPosition = position(value);
-  const targetPosition = position(threshold);
-  return (
-    <div className={styles.chart} aria-hidden="true" data-status={status}>
-      <div className={styles.track}>
-        <span className={styles.fill} style={{ left: `${Math.min(position(0), currentPosition)}%`, width: `${Math.abs(currentPosition - position(0))}%` }} />
-        <span className={styles.threshold} style={{ left: `${targetPosition}%` }} />
-        <span className={styles.current} style={{ left: `${currentPosition}%` }} />
-      </div>
-      <div className={styles.chartLegend}><span><i />當次值</span><span><i />門檻線</span></div>
-    </div>
-  );
-}
-
-function Condition({ condition }: { condition: StrategyCondition }) {
-  const { scale } = useAmountScale();
-  const isCooldown = condition.remaining_days !== undefined;
-  const numeric = condition.value !== null && condition.threshold !== null && condition.unit !== "boolean";
-  return (
-    <li className={styles.condition}>
-      <div className={styles.conditionHeading}><h4>{condition.label}</h4><Status status={condition.status} condition /></div>
-      {isCooldown ? (
-        <div className={styles.reading}>
-          <strong className="num">{condition.remaining_days! > 0 ? `剩餘 ${condition.remaining_days} 天` : "冷卻已解除"}</strong>
-          <span>決策當時 · 日曆日</span>
-        </div>
-      ) : condition.unit === "regime" ? (
-        <div className={styles.reading}><strong>{valueText(condition.value, "regime")}</strong><span>生效市況：{valueText(condition.threshold, "regime")}</span></div>
-      ) : numeric ? (
-        <div className={styles.reading}><strong className="num">{valueText(condition.value, condition.unit, scale)}</strong><span>門檻 <b className="num">{OPERATORS[condition.operator] ?? condition.operator} {valueText(condition.threshold, condition.unit, scale)}</b></span></div>
-      ) : null}
-      <ThresholdChart condition={condition} />
-      {isCooldown && numeric ? <p className={styles.conditionNote}>已經過 {valueText(condition.value, "days")}／需滿 {valueText(condition.threshold, "days")}{condition.release_date ? ` · 解除日 ${condition.release_date}` : ""}</p> : null}
-      <p className={styles.conditionNote}>{condition.description}</p>
-    </li>
-  );
-}
-
-function DecisionSection({ side, decision, stockId, reconstructed }: { side: "buy" | "sell"; decision: StrategyDecision; stockId: string; reconstructed: boolean }) {
-  const { scale } = useAmountScale();
-  const buy = side === "buy";
-  const id = `${stockId}-${side}`;
-  return (
-    <section className={styles.decision} data-side={side} aria-labelledby={id}>
-      <div className={styles.decisionHead}>
-        <div className={styles.decisionTitle}><span className={styles.direction} aria-hidden="true">{buy ? "↙" : "↗"}</span><div><span className={styles.eyebrow}>{buy ? "ENTRY" : "EXIT"}</span><h3 id={id}>{buy ? "買入策略" : "賣出策略"}</h3></div></div>
-        <Status status={decision.status} />
-      </div>
-      <div className={styles.verdict} data-status={decision.status}>
-        <strong>{decision.status === "executed" ? `已${buy ? "買入" : "賣出"} ${formatShares(decision.executed_shares)} 股` : buy ? "逢低分批買入" : "空頭移動停利"}</strong>
-        {decision.reasons.length ? <ul>{decision.reasons.map((reason, i) => <li key={`${i}-${reason}`}>{reason}</li>)}</ul> : <p>{decision.status === "executed" ? "本次決策已於模擬帳本完成。" : "各項必要條件需同時滿足。"}</p>}
-      </div>
-      <ul className={styles.conditions}>{decision.conditions.map((condition) => <Condition key={condition.id} condition={condition} />)}</ul>
-      <details className={styles.details}>
-        <summary>計算細節與{buy ? "買入" : "賣出"}結果<span aria-hidden="true">＋</span></summary>
-        <div className={styles.detailContent}>
-          <dl className={styles.metrics}>
-            {decision.metrics.map((metric) => <div key={metric.id}><dt>{metric.label}</dt><dd className="num">{valueText(metric.value, metric.unit, scale)}</dd><p>{metric.description}</p></div>)}
-          </dl>
-          <dl className={styles.outcome}>
-            <div><dt>目標／執行股數</dt><dd className="num">{formatShares(decision.intended_shares)}／{formatShares(decision.executed_shares)} 股</dd></div>
-            <div><dt>此階段持股變化</dt><dd className="num">{formatShares(decision.held_shares_before)} → {formatShares(decision.held_shares_after)} 股</dd></div>
-            <div><dt>此階段現金變化</dt><dd className="num">{formatCurrency(decision.cash_before, scale)} → {formatCurrency(decision.cash_after, scale)}</dd></div>
-          </dl>
-          <p className={styles.conditionNote}>{reconstructed ? "依重建時的策略計算條件，成交與持股依歷史帳本還原。" : "按機器人實際處理順序記錄；同日買入會先於賣出評估。"}{scale !== 1 ? `帳本金額與現金門檻套用 ${formatNumber(scale)}× 顯示倍率；股價、股數、百分比與天數維持原值。` : ""}</p>
-        </div>
-      </details>
-    </section>
-  );
-}
-
-function StockPanel({ stock, date, basis, reconstructed }: { stock: StrategyMonitorStock; date: string; basis: string; reconstructed: boolean }) {
-  return (
-    <article className={styles.stock} aria-label={`${stock.stock_id} 策略監控`}>
-      <header className={styles.stockHead}>
-        <div className={styles.stockIdentity}>
-          <span className={styles.stockMark} aria-hidden="true">{stock.stock_id.slice(-2)}</span>
-          <div><div className={styles.stockTitle}><h2 className="num">{stock.stock_id}</h2><span className={styles.regime} data-regime={stock.regime}>{stock.regime === "bull" ? "多頭" : stock.regime === "bear" ? "空頭" : "市況待確認"}</span></div><Link href={`/stocks/${stock.stock_id}`} className={styles.stockLink}>查看價格走勢 ↗</Link></div>
-        </div>
-        <div className={styles.quote}><span>{date} · {basis === "open" ? "開盤" : "收盤"}決策價</span><strong className="num">{valueText(stock.decision_price, "price")}</strong></div>
-      </header>
-      <div className={styles.stockMeta}><span>指標截至 <b className="num">{stock.indicator_date || "—"}</b></span><span>決策前持股 <b className="num">{formatShares(stock.buy.held_shares_before)} 股</b></span><span>決策後持股 <b className="num">{formatShares(stock.sell.held_shares_after)} 股</b></span>{stock.regime_method === "ma_pos" ? <span>前收 <b className="num">{valueText(stock.regime_value, "price")}</b>／{stock.regime_window} 日均線 <b className="num">{valueText(stock.regime_base, "price")}</b>{stock.regime_base === null ? "（資料不足，沿用策略空頭判定）" : ""}</span> : null}</div>
-      <div className={styles.decisions}><DecisionSection side="buy" decision={stock.buy} stockId={stock.stock_id} reconstructed={reconstructed} /><DecisionSection side="sell" decision={stock.sell} stockId={stock.stock_id} reconstructed={reconstructed} /></div>
-    </article>
-  );
-}
-
+/**
+ * 策略監控頁：由上而下是日期工具列、今天做了什麼、交易策略虛擬碼、參數設定、目前狀態、
+ * 最近的決策與名詞解釋。策略定義、決策快照與決策日清單各自載入，任何一支失敗都不影響其他區塊；
+ * 決策日清單分兩個請求：輪詢只取最近的一小段與處理進度，完整清單（日期下拉用）只在有新決策日時重抓。
+ */
 export function StrategyMonitor() {
+  // 空字串＝跟隨最新決策；其餘為使用者手動選定的過去日期。
   const [selectedDate, setSelectedDate] = useState("");
-  const historyState = useStrategyMonitorHistory();
-  const currentEntry = historyState.history?.entries.find((entry) => entry.decision_date === (selectedDate || historyState.history?.newest_date));
-  // A stale index must not pin a date to its preserved initial revision.
-  const requestRevision = selectedDate && currentEntry?.revision === "ledger-cashflow-v2" ? currentEntry.revision : "";
-  // An updated revision index invalidates automatic latest without pinning it to a stale index date.
-  const latestVersion = !selectedDate && currentEntry?.revision ? `${currentEntry.decision_date}:${currentEntry.revision}` : "";
-  const { snapshot, error, isLoading, isValidating, refresh } = useStrategyMonitor(selectedDate, requestRevision, latestVersion);
-  const [selectedStock, setSelectedStock] = useState("all");
-  const reload = () => { void refresh().catch(() => undefined); };
-  const history = <StrategyHistory selectedDate={selectedDate} snapshotDate={snapshot?.decision_date} onSelect={setSelectedDate} historyState={historyState} />;
-  const wrap = (content: React.ReactNode) => <div className={styles.monitor}>{history}{content}</div>;
-  if (isLoading && !snapshot) return wrap(<div role="status" aria-label="載入策略快照"><TableSkeleton rows={8} cols={2} /><p className={styles.loading}>正在取得{selectedDate || "最新"}決策…</p></div>);
-  if (!snapshot) return wrap(<MessageState tone="error" title="無法載入策略監控" description={error instanceof ApiError && error.status === 404 ? selectedDate ? `${selectedDate} 尚無可讀取的決策紀錄，請選擇其他日期或稍後重試。` : "目前後端尚未提供策略監控，請更新後端服務後再試。" : `目前無法取得${selectedDate || "最新"}決策，請稍後重新載入或選擇其他日期。`} action={<Button onClick={reload} disabled={isValidating}>重新載入</Button>} />);
-  if (snapshot.schema_version !== 1) return wrap(<MessageState tone="error" title="策略資料版本不相容" description="請更新前端後再查看此快照。" action={<Button onClick={reload}>重新載入</Button>} />);
-  if (selectedDate && snapshot.decision_date !== selectedDate) return wrap(<MessageState tone="error" title="決策日期不符" description="後端回傳的紀錄與選取日期不一致，請稍後重試。" action={<Button onClick={reload}>重新載入</Button>} />);
-  if (requestRevision && snapshot.revision !== requestRevision) return wrap(<MessageState tone="error" title="無法載入修正版" description="尚未取得此日期的修正版紀錄，請稍後重試。" action={<Button onClick={reload}>重新載入</Button>} />);
-  const stocks = snapshot.stocks ?? [];
-  const reconstructed = snapshot.source === "reconstructed";
-  const corrected = snapshot.revision === "ledger-cashflow-v2";
-  const provenanceTitle = corrected ? "沿用初版策略與歷史行情重建" : reconstructed ? "以回補當時策略與歷史行情重建" : "紀錄說明";
-  // Stored snapshots are immutable; adapt the retired navigation hint only for display.
-  const warnings = snapshot.warnings?.map((warning) => warning.replace("初版保留，可切換查看。", "初版紀錄完整保留。"));
-  const selection = stocks.some((stock) => stock.stock_id === selectedStock) ? selectedStock : "all";
-  const visibleStocks = selection === "all" ? stocks : stocks.filter((stock) => stock.stock_id === selection);
+  const [filter, setFilter] = useState(ALL_STOCKS);
+
+  const definitionState = useStrategyDefinition();
+  const recentState = useStrategyMonitorHistory();
+  const datesState = useStrategyMonitorDates(historySignature(recentState.history));
+  const monitor = useStrategyMonitor(selectedDate);
+  const { definition } = definitionState;
+  const recent = recentState.history;
+  const dates = datesState.dates;
+
+  const view = classifySnapshot(monitor, selectedDate);
+  const snapshot = view.kind === "ready" ? view.snapshot : undefined;
+
+  // 處理進度與最新日以輪詢結果為準（失敗時退回完整清單）；日期下拉與前後一天用完整清單，沒載入時退回最近一段。
+  const status = recent ?? dates;
+  const newestDate = status?.newest_date ?? "";
+  const navEntries = dates?.entries ?? recent?.entries ?? [];
+  const historyError = (!recent && Boolean(recentState.error)) || (!dates && Boolean(datesState.error));
+
+  // 顯示中的決策日：手動選定 > 最新快照 > 清單最新日。
+  const shownDate = selectedDate || snapshot?.decision_date || newestDate;
+  const latestKnown = knownLatestDate(newestDate, selectedDate ? "" : snapshot?.decision_date);
+  const selectDate = useCallback(
+    (date: string) => setSelectedDate(toSelection(date, latestKnown)),
+    [latestKnown],
+  );
+  const selectFromList = useCallback(
+    (date: string) => {
+      selectDate(date);
+      scrollToSection("today");
+    },
+    [selectDate],
+  );
+  const inspect = useCallback((stockId: string) => {
+    setFilter(stockId);
+    scrollToSection("pseudocode");
+  }, []);
+
+  const retryMonitor = () => void monitor.refresh().catch(() => undefined);
+  const retryHistory = () => {
+    void recentState.refresh().catch(() => undefined);
+    void datesState.refresh().catch(() => undefined);
+  };
+  const retryDefinition = () => void definitionState.refresh().catch(() => undefined);
+  const backToLatest = () => selectDate("");
+
+  // 後端資料版本與前端不相容：只顯示說明，不嘗試渲染其他內容。
+  if (view.kind === "incompatible") {
+    return (
+      <div className={styles.monitor}>
+        <SnapshotNotice view={view} retrying={monitor.isValidating} onRetry={retryMonitor} onLatest={backToLatest} />
+      </div>
+    );
+  }
+
+  const stockIds = snapshot?.stocks.map((stock) => stock.stock_id) ?? definition?.stocks ?? [];
+  const activeFilter = stockIds.includes(filter) ? filter : ALL_STOCKS;
+
   return (
     <div className={styles.monitor}>
-      {history}
-      <div className={styles.toolbar}><span className={styles.liveLabel} data-source={snapshot.source}><i />{reconstructed ? `歷史重建${corrected ? " · 修正版" : ""}` : "原始決策快照"}<span>· 唯讀</span></span>{snapshot.strategy_version ? <span className={styles.version} title={snapshot.strategy_version}>策略版本 {snapshot.strategy_version}</span> : null}</div>
-      {error ? <div role="alert" className={styles.warning}>更新失敗，以下保留上次取得的快照。請檢查決策日期後，再試一次。</div> : null}
-      {corrected ? <p className={styles.revisionNote}>現金依帳本保存的成交總額還原，沿用初版策略設定。</p> : null}
-      {reconstructed || warnings?.length ? <aside className={styles.provenance} aria-label="紀錄來源說明"><strong>{provenanceTitle}</strong>{reconstructed ? <p>此日期未保存完整的原始快照。圖表採用此紀錄保存的策略設定；成交結果依歷史帳本還原，可能與重建條件不同。此紀錄保存後不再隨策略改動。</p> : null}{warnings?.length ? <details><summary>查看重建依據與資料限制</summary><ul>{warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul></details> : null}</aside> : null}
-      {snapshot.availability !== "available" || stocks.length === 0 ? <MessageState title={snapshot.decision_date ? `${snapshot.decision_date} · 決策資料不足` : "等待決策歷史"} description={snapshot.message || "後端正在整理歷史紀錄，完成後會自動顯示；新決策也會持續保存。"} /> : <>
-        <section className={styles.overview} aria-label="決策摘要">
-          <div className={styles.snapshotDate}><span className={styles.eyebrow}>{selectedDate ? "歷史決策" : "最新決策"}</span><strong className="num">{snapshot.decision_date}</strong><span>模擬帳本 · {reconstructed ? "歷史重建" : snapshot.execution_mode === "catchup" ? "歷史補算" : "每日決策"}</span></div>
-          <div className={styles.summaryMetric}><span>追蹤標的</span><strong className="num">{stocks.length.toString().padStart(2, "0")}<small>檔</small></strong></div>
-          <div className={styles.summaryMetric} data-side="buy"><span>本次已買入</span><strong className="num">{stocks.filter((s) => s.buy.status === "executed").length.toString().padStart(2, "0")}<small>檔</small></strong></div>
-          <div className={styles.summaryMetric} data-side="sell"><span>本次已賣出</span><strong className="num">{stocks.filter((s) => s.sell.status === "executed").length.toString().padStart(2, "0")}<small>檔</small></strong></div>
-        </section>
-        <div className={styles.context}><p>{snapshot.indicator_rule || "條件與冷卻以決策當時為準。"} 冷卻剩餘天數固定於此快照；解除日後仍需等待下一次交易日決策。</p><span>快照記錄 {timeText(snapshot.recorded_at)}（台北）</span></div>
-        <div className={styles.filterBar}><div role="group" aria-label="股票篩選" className={styles.filters}><Button size="sm" active={selection === "all"} aria-pressed={selection === "all"} onClick={() => setSelectedStock("all")}>全部股票</Button>{stocks.map((stock) => <Button key={stock.stock_id} size="sm" active={selection === stock.stock_id} aria-pressed={selection === stock.stock_id} onClick={() => setSelectedStock(stock.stock_id)}>{stock.stock_id}</Button>)}</div><span>買入與賣出條件逐項檢視</span></div>
-        {visibleStocks.map((stock) => <StockPanel key={`${snapshot.decision_date}-${snapshot.revision}-${stock.stock_id}`} stock={stock} date={snapshot.decision_date} basis={snapshot.decision_price_basis} reconstructed={reconstructed} />)}
-        <p className={styles.footnote}>門檻線表示策略設定；色點表示該次決策使用的數值。各條件需依策略同時成立，圖表長度不代表交易機率。</p>
-      </>}
+      <MonitorToolbar
+        entries={navEntries}
+        newestDate={newestDate}
+        pill={statusPill(status)}
+        historyError={historyError}
+        historyBusy={recentState.isValidating || datesState.isValidating}
+        onRetryHistory={retryHistory}
+        shownDate={shownDate}
+        following={selectedDate === ""}
+        onSelect={selectDate}
+      />
+
+      {monitor.error && snapshot ? (
+        <div role="alert" className={styles.banner}>
+          更新失敗，目前顯示的是上次取得的決策。
+        </div>
+      ) : null}
+
+      <Section
+        id="today"
+        title={selectedDate ? `${shortDate(selectedDate)} 做了什麼` : "今天做了什麼"}
+        meta={
+          snapshot
+            ? `${snapshot.decision_date} 開盤決策 · 指標用到 ${snapshot.indicator_date} 收盤 · 記錄於 ${formatRecordedAt(snapshot.recorded_at)}（台北）${snapshot.execution_mode === "catchup" ? " · 回放補算" : ""}`
+            : undefined
+        }
+      >
+        {view.kind === "ready" ? (
+          <TodayContent account={view.snapshot.account} stocks={view.snapshot.stocks} onInspect={inspect} />
+        ) : (
+          <SnapshotNotice view={view} retrying={monitor.isValidating} onRetry={retryMonitor} onLatest={backToLatest} />
+        )}
+      </Section>
+
+      <Section
+        id="pseudocode"
+        title="交易策略（虛擬碼）"
+        meta={definition?.name}
+        actions={stockIds.length > 1 ? <StockFilter stocks={stockIds} value={activeFilter} onChange={setFilter} /> : null}
+      >
+        {definition ? (
+          <PseudocodeSection definition={definition} stocks={snapshot?.stocks ?? []} filter={activeFilter} />
+        ) : (
+          <DefinitionNotice loading={definitionState.isLoading} onRetry={retryDefinition} />
+        )}
+      </Section>
+
+      <Section id="params" title="參數設定">
+        {definition ? (
+          <ParamsSection definition={definition} />
+        ) : (
+          <DefinitionNotice loading={definitionState.isLoading} onRetry={retryDefinition} />
+        )}
+      </Section>
+
+      {snapshot ? (
+        <Section id="state" title="目前狀態" meta="決策後的狀態">
+          <StateSection stocks={snapshot.stocks} />
+        </Section>
+      ) : null}
+
+      <Section id="recent" title="最近的決策" meta={recentMeta(recent)}>
+        <RecentDecisions
+          history={recent}
+          error={Boolean(recentState.error)}
+          loading={recentState.isLoading}
+          shownDate={shownDate}
+          onSelect={selectFromList}
+          onRetry={retryHistory}
+        />
+      </Section>
+
+      {definition ? <Glossary entries={definition.glossary} /> : null}
+
+      {definition ? (
+        <p className={styles.footnote}>
+          {definition.name} · 版本 {definition.strategy_version} · 僅供模擬記帳，不構成投資建議
+        </p>
+      ) : null}
     </div>
+  );
+}
+
+/** 「最近的決策」標題旁的說明：只取了一小段時註明共有多少個決策日。 */
+function recentMeta(history: StrategyMonitorHistory | undefined): string | undefined {
+  if (!history || history.entries.length === 0) return undefined;
+  const total = historyTotal(history);
+  const count = history.entries.length;
+  const format = (value: number) => value.toLocaleString("zh-TW");
+  return total > count ? `最近 ${format(count)} 個決策日（共 ${format(total)}）` : `共 ${format(total)} 個決策日`;
+}
+
+/** 策略定義尚未可用時的區塊內容：載入中顯示骨架，失敗則提供重試。 */
+function DefinitionNotice({ loading, onRetry }: { loading: boolean; onRetry: () => void }) {
+  if (loading) {
+    return (
+      <div role="status" aria-label="載入策略說明">
+        <TableSkeleton rows={5} cols={3} />
+      </div>
+    );
+  }
+  return (
+    <MessageState
+      tone="error"
+      title="無法載入策略說明"
+      description="策略的虛擬碼與參數暫時讀不到，請稍後重試。"
+      action={<Button onClick={onRetry}>重新載入</Button>}
+    />
   );
 }

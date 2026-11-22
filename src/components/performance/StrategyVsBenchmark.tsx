@@ -63,13 +63,6 @@ const ROWS: readonly MetricRow[] = [
     better: "higher",
   },
   {
-    name: "Sortino",
-    hint: "下檔風險調整後報酬",
-    pick: (m) => m.sortino,
-    format: (v) => formatNumber(v),
-    better: "higher",
-  },
-  {
     name: "平均曝險",
     hint: "資金利用率",
     pick: (m) => m.avg_exposure,
@@ -113,13 +106,13 @@ export function StrategyVsBenchmark({ backtest }: StrategyVsBenchmarkProps) {
           <span className={styles.armName} data-arm="strategy">
             本策略
           </span>
-          <span className={styles.armTag}>regime 感知逢低加碼</span>
+          <span className={styles.armTag}>牛熊階梯策略</span>
         </span>
         <span className={styles.armHead}>
           <span className={styles.armName} data-arm="buy_hold">
             買進持有
           </span>
-          <span className={styles.armTag}>資金解鎖即買滿</span>
+          <span className={styles.armTag}>期初一次買滿</span>
         </span>
       </div>
 

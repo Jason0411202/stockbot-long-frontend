@@ -1,9 +1,12 @@
 /** 後端業務端點的型別化包裝（路徑對應 internal/server/server.go）。 */
 
 import { apiGet } from "./client";
-import type { StrategyMonitor, StrategyMonitorHistory } from "./strategy-types";
 import type {
-  LiveEquityPoint,
+  StrategyDefinition,
+  StrategyMonitor,
+  StrategyMonitorHistory,
+} from "./strategy-types";
+import type {
   PerformanceHistoryPoint,
   PerformanceSummary,
   RealizedGainLoss,
@@ -18,22 +21,33 @@ export const ENDPOINTS = {
   statistics: "/api/get_stock_statistic_data",
   history: "/api/get_stock_history_data",
   performance: "/api/get_performance_summary",
-  equityHistory: "/api/get_equity_history",
   performanceHistory: "/api/get_performance_history",
+  strategyDefinition: "/api/get_strategy_definition",
   strategyMonitor: "/api/get_strategy_monitor",
   strategyMonitorHistory: "/api/get_strategy_monitor_history",
 } as const;
 
-export function getStrategyMonitor(date?: string, revision?: string, signal?: AbortSignal): Promise<StrategyMonitor> {
-  const params = new URLSearchParams();
-  if (date) params.set("date", date);
-  if (revision) params.set("revision", revision);
-  const query = params.size ? `?${params}` : "";
+/** 取得目前策略的虛擬碼、參數表與名詞解釋（隨後端設定產生，與是否已有決策無關）。 */
+export function getStrategyDefinition(signal?: AbortSignal): Promise<StrategyDefinition> {
+  return apiGet<StrategyDefinition>(ENDPOINTS.strategyDefinition, signal);
+}
+
+/** 取得某個決策日的決策快照；省略日期時為最新一次決策。 */
+export function getStrategyMonitor(date?: string, signal?: AbortSignal): Promise<StrategyMonitor> {
+  const query = date ? `?${new URLSearchParams({ date }).toString()}` : "";
   return apiGet<StrategyMonitor>(`${ENDPOINTS.strategyMonitor}${query}`, signal);
 }
 
-export function getStrategyMonitorHistory(signal?: AbortSignal): Promise<StrategyMonitorHistory> {
-  return apiGet<StrategyMonitorHistory>(ENDPOINTS.strategyMonitorHistory, signal);
+/**
+ * 取得決策日清單（由新到舊）與回放進度（已處理到哪一天、行情到哪一天）。
+ * 帶 limit 時只回最新 N 筆（total 仍是全部筆數），用於輕量輪詢；省略則回全部。
+ */
+export function getStrategyMonitorHistory(
+  options: { limit?: number } = {},
+  signal?: AbortSignal,
+): Promise<StrategyMonitorHistory> {
+  const query = options.limit ? `?${new URLSearchParams({ limit: String(options.limit) }).toString()}` : "";
+  return apiGet<StrategyMonitorHistory>(`${ENDPOINTS.strategyMonitorHistory}${query}`, signal);
 }
 
 export function getUnrealizedGainsLosses(
@@ -64,18 +78,11 @@ export function getStockHistory(
   return apiGet<StockHistoryPoint[]>(`${ENDPOINTS.history}?${query.toString()}`, signal);
 }
 
-/** 取得策略績效摘要（本金明細 + 模擬帳本現況 + 回測 scorecard）。 */
+/** 取得策略績效摘要（本金明細 + 模擬帳本現況 + 全期回測對照）。 */
 export function getPerformanceSummary(
   signal?: AbortSignal,
 ): Promise<PerformanceSummary> {
   return apiGet<PerformanceSummary>(ENDPOINTS.performance, signal);
-}
-
-/** 取得模擬帳本每日權益歷史（真實帳戶總權益時間序列，供歷史權益折線圖）。 */
-export function getEquityHistory(
-  signal?: AbortSignal,
-): Promise<LiveEquityPoint[]> {
-  return apiGet<LiveEquityPoint[]>(ENDPOINTS.equityHistory, signal);
 }
 
 /**
