@@ -10,6 +10,7 @@ import type {
   StrategyGlossaryEntry,
   StrategyHistoryAction,
   StrategyHistoryEntry,
+  StrategyLevel,
   StrategyLine,
   StrategyMonitor,
   StrategyMonitorHistory,
@@ -141,6 +142,7 @@ const order = object<StrategyOrder>({
   amount: number,
 });
 const stateItem = object<StrategyStateItem>({ id: string, label: string, value: string, note: string });
+const level = object<StrategyLevel>({ id: string, label: string, price: number, note: string });
 const stock = object<StrategyMonitorStock>({
   stock_id: string,
   status: oneOf("evaluated", "unavailable"),
@@ -150,6 +152,7 @@ const stock = object<StrategyMonitorStock>({
   order: nullable(order),
   path: array(step),
   state: array(stateItem),
+  levels: optional(array(level)),
 });
 const account = object<StrategyAccount>({
   cash_before: number,

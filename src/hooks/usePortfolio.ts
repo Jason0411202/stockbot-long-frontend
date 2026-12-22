@@ -2,32 +2,27 @@
 
 import useSWR from "swr";
 
-import {
-  getRealizedGainsLosses,
-  getUnrealizedGainsLosses,
-} from "@/lib/api/endpoints";
+import { getRealizedGainsLosses, getUnrealizedGainsLosses } from "@/lib/api/endpoints";
 import type { RealizedGainLoss, UnrealizedGainLoss } from "@/lib/api/types";
 
-const SWR_OPTIONS = {
-  revalidateOnFocus: true,
-  refreshInterval: 60_000,
-  shouldRetryOnError: false,
-} as const;
+import { LIVE_INTERVAL } from "./swr-options";
 
+/** 目前持有的買進批次與帳面損益。 */
 export function useUnrealized() {
-  const { data, error, isLoading } = useSWR<UnrealizedGainLoss[]>(
+  const { data, error, isLoading, isValidating, mutate } = useSWR<UnrealizedGainLoss[]>(
     "unrealized_gains_losses",
     () => getUnrealizedGainsLosses(),
-    SWR_OPTIONS,
+    { refreshInterval: LIVE_INTERVAL },
   );
-  return { rows: data, error, isLoading };
+  return { rows: data, error, isLoading, isValidating, refresh: () => mutate() };
 }
 
+/** 已經賣出的批次與實際損益。 */
 export function useRealized() {
-  const { data, error, isLoading } = useSWR<RealizedGainLoss[]>(
+  const { data, error, isLoading, isValidating, mutate } = useSWR<RealizedGainLoss[]>(
     "realized_gains_losses",
     () => getRealizedGainsLosses(),
-    SWR_OPTIONS,
+    { refreshInterval: LIVE_INTERVAL },
   );
-  return { rows: data, error, isLoading };
+  return { rows: data, error, isLoading, isValidating, refresh: () => mutate() };
 }

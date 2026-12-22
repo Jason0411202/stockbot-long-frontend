@@ -1,100 +1,86 @@
-.spinnerWrap {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-3);
-  padding: var(--space-8);
-  color: var(--color-text-muted);
-}
-
-.spinner {
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  border: 2px solid var(--color-border-strong);
-  border-top-color: var(--color-accent);
-  animation: spin 0.7s linear infinite;
-}
-
-.spinnerLabel {
-  font-size: var(--text-sm);
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
+@layer ui {
+  .message {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-1);
+    padding: var(--space-5);
+    border-left: 3px solid var(--color-line-strong);
+    background: var(--color-wash);
   }
-}
 
-.message {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-2);
-  text-align: center;
-  padding: var(--space-8) var(--space-5);
-  border: 1px dashed var(--color-border-strong);
-  border-radius: var(--radius-lg);
-  background: var(--color-bg-elevated);
-}
-
-/* 錯誤用警示色（琥珀），不用漲跌的紅綠，避免錯誤被讀成損益。 */
-.message[data-tone="error"] {
-  border-color: var(--color-warn-border);
-  border-style: solid;
-  background: var(--color-warn-soft);
-}
-
-.messageTitle {
-  font-weight: var(--weight-semibold);
-  color: var(--color-text);
-}
-
-.message[data-tone="error"] .messageTitle {
-  color: var(--color-warn);
-}
-
-.messageDesc {
-  font-size: var(--text-sm);
-  color: var(--color-text-muted);
-  max-width: 52ch;
-}
-
-.messageAction {
-  margin-top: var(--space-2);
-}
-
-.skeleton {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  padding: var(--space-5);
-}
-
-.skeletonRow {
-  display: flex;
-  gap: var(--space-4);
-}
-
-.skeletonCell {
-  flex: 1;
-  height: 16px;
-  border-radius: var(--radius-sm);
-  background: linear-gradient(
-    90deg,
-    var(--color-surface) 25%,
-    var(--color-surface-raised) 37%,
-    var(--color-surface) 63%
-  );
-  background-size: 400% 100%;
-  animation: shimmer 1.4s ease infinite;
-}
-
-@keyframes shimmer {
-  0% {
-    background-position: 100% 0;
+  /* 錯誤用警示色（琥珀），不用漲跌的紅綠，避免錯誤被讀成損益。 */
+  .message[data-tone="error"] {
+    border-left-color: var(--color-warn);
+    background: var(--color-warn-soft);
   }
-  100% {
-    background-position: -100% 0;
+
+  .messageTitle {
+    color: var(--color-ink);
+    font-weight: var(--weight-semibold);
+  }
+
+  .message[data-tone="error"] .messageTitle {
+    color: var(--color-warn);
+  }
+
+  .messageDesc {
+    max-width: 44em;
+    color: var(--color-muted);
+    font-size: var(--text-sm);
+  }
+
+  .messageDesc a {
+    color: var(--color-accent);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .messageAction {
+    margin-top: var(--space-3);
+  }
+
+  .skeleton {
+    display: grid;
+    gap: var(--space-3);
+    padding: var(--space-2) 0;
+  }
+
+  .skeletonLine {
+    height: 14px;
+    border-radius: var(--radius-sm);
+    background: var(--color-wash-strong);
+    animation: breathe 1.6s ease-in-out infinite;
+  }
+
+  .skeletonLine:nth-child(3n + 1) {
+    width: 62%;
+  }
+
+  .skeletonLine:nth-child(3n + 2) {
+    width: 88%;
+  }
+
+  .skeletonLine:nth-child(3n) {
+    width: 41%;
+  }
+
+  .chartSkeleton {
+    background: linear-gradient(var(--chart-grid) 1px, transparent 1px) 0 0 / 100% 25%;
+    animation: breathe 1.6s ease-in-out infinite;
+  }
+
+  .stale {
+    padding: var(--space-2) var(--space-4);
+    border-left: 3px solid var(--color-warn);
+    background: var(--color-warn-soft);
+    color: var(--color-warn);
+    font-size: var(--text-sm);
+  }
+
+  @keyframes breathe {
+    50% {
+      opacity: 0.45;
+    }
   }
 }

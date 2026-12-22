@@ -39,12 +39,6 @@ export function toSelection(date: string, latest: string): string {
   return latest !== "" && date >= latest ? "" : date;
 }
 
-/** 把 YYYY-MM-DD 縮成 MM/DD（用於標題）；格式不符時原樣回傳。 */
-export function shortDate(date: string): string {
-  const match = /^\d{4}-(\d{2})-(\d{2})$/.exec(date);
-  return match ? `${match[1]}/${match[2]}` : date;
-}
-
 /** 日期下拉的一個月份群組（YYYY-MM）。 */
 export interface MonthGroup {
   month: string;

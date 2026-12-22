@@ -3,28 +3,19 @@ import type { ButtonHTMLAttributes } from "react";
 import styles from "./Button.module.css";
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: "solid" | "ghost";
-  active?: boolean;
+  /** outline 一般按鈕；solid 主要動作；quiet 沒有外框的次要動作。 */
+  variant?: "outline" | "solid" | "quiet";
   size?: "sm" | "md";
 }
 
-export function Button({
-  variant = "ghost",
-  active = false,
-  size = "md",
-  className,
-  type = "button",
-  ...rest
-}: ButtonProps) {
-  const classes = [styles.button, styles[variant], styles[size], className]
-    .filter(Boolean)
-    .join(" ");
+export function Button({ variant = "outline", size = "md", type = "button", className, ...props }: ButtonProps) {
   return (
     <button
       type={type}
-      className={classes}
-      data-active={active || undefined}
-      {...rest}
+      className={className ? `${styles.button} ${className}` : styles.button}
+      data-variant={variant}
+      data-size={size}
+      {...props}
     />
   );
 }

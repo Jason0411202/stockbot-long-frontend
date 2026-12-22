@@ -1,182 +1,41 @@
-/* 「今天做了什麼」：帳戶總覽列 + 每檔決策卡片。買進紅、賣出綠（台股慣例）。 */
-
-/* ── 帳戶總覽 ── */
 .account {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1px;
-  overflow: hidden;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  background: var(--color-border);
+  border-top: 1px solid var(--color-line);
 }
 
-.account > div {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  padding: var(--space-4) var(--space-5);
-  background: var(--color-surface);
+/* 三格固定並排，中間的現金可能要放前後兩個數字，給它多一點寬度 */
+.account > dl {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1fr);
 }
 
-.account dt {
-  font-size: var(--text-xs);
-  color: var(--color-text-muted);
-}
-
-.account dd {
-  font-size: var(--text-lg);
-  font-weight: var(--weight-semibold);
-  letter-spacing: -0.01em;
-  overflow-wrap: anywhere;
+.before,
+.arrow {
+  color: var(--color-subtle);
+  font-weight: var(--weight-regular);
 }
 
 .arrow {
-  margin: 0 var(--space-2);
-  color: var(--color-text-faint);
-  font-weight: var(--weight-normal);
-}
-
-/* ── 決策卡片 ── */
-.cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
-  gap: var(--space-4);
-}
-
-.card {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  padding: var(--space-5);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface);
-}
-
-.cardHead {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-3);
-}
-
-.cardId {
-  font-size: var(--text-xl);
-  font-weight: var(--weight-bold);
-  letter-spacing: -0.02em;
-}
-
-.cardId:hover {
-  color: var(--color-accent);
-}
-
-.regime {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px var(--space-3);
-  border-radius: var(--radius-pill);
-  background: var(--color-surface-raised);
-  color: var(--color-text-muted);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-medium);
-}
-
-.regime[data-regime="bull"] {
-  background: var(--color-profit-soft);
-  color: var(--color-profit);
-}
-
-.regime[data-regime="bear"] {
-  background: var(--color-loss-soft);
-  color: var(--color-loss);
-}
-
-.price {
-  margin-left: auto;
-  font-size: var(--text-sm);
-  color: var(--color-text-muted);
-}
-
-.price b {
-  margin-left: var(--space-1);
-  color: var(--color-text);
-  font-weight: var(--weight-semibold);
-}
-
-.order {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-3);
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-md);
-  font-weight: var(--weight-semibold);
-}
-
-.order[data-side="buy"] {
-  background: var(--color-profit-soft);
-  color: var(--color-profit);
-}
-
-.order[data-side="sell"] {
-  background: var(--color-loss-soft);
-  color: var(--color-loss);
-}
-
-.headline {
-  font-size: var(--text-base);
-  line-height: 1.75;
-  color: var(--color-text);
-}
-
-.headline b {
-  font-weight: var(--weight-semibold);
-}
-
-/* 有成交時委託晶片是主角，後端的原因說明退為次要。 */
-.card[data-has-order] .headline {
-  font-size: var(--text-sm);
-  color: var(--color-text-muted);
-}
-
-.card[data-has-order] .headline b {
-  color: var(--color-text);
+  margin: 0 6px;
 }
 
 .inspect {
-  align-self: flex-start;
-  margin-top: auto;
-  padding: 0;
-  border: 0;
-  background: none;
-  font-size: var(--text-xs);
-  color: var(--color-text-faint);
+  margin-left: -12px;
 }
 
-.inspect:hover {
-  color: var(--color-accent);
+.empty {
+  padding: var(--cell-pad);
+  border-top: 1px solid var(--color-line);
 }
 
-@media (max-width: 720px) {
-  /* 窄螢幕改成每列「標籤 … 數值」，避免三欄擠壓金額。 */
-  .account {
+/* 手機：每列一項，標籤在左、數字在右 */
+@media (max-width: 599px) {
+  .account > dl {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .account > div {
-    flex-direction: row;
+  .account > dl > div {
+    display: flex;
     align-items: baseline;
     justify-content: space-between;
-    gap: var(--space-3);
-    padding: var(--space-3) var(--space-4);
-  }
-
-  .account dd {
-    text-align: right;
-  }
-
-  .card {
-    padding: var(--space-4);
+    padding-block: 9px;
   }
 }

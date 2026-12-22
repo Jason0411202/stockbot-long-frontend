@@ -1,0 +1,9 @@
+@layer ui {
+  .trend[data-trend="profit"] {
+    color: var(--color-profit);
+  }
+
+  .trend[data-trend="loss"] {
+    color: var(--color-loss);
+  }
+}

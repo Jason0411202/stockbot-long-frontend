@@ -1,0 +1,63 @@
+@layer ui {
+  .wrap {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-5);
+  }
+
+  .bar {
+    display: flex;
+    flex: 1 1 260px;
+    gap: 2px;
+    height: 10px;
+  }
+
+  .part {
+    min-width: 3px;
+    flex-basis: 0;
+  }
+
+  .part[data-kind="holding"] {
+    background: var(--color-ink);
+  }
+
+  /* 第二檔以後的持股用較淺的墨色，仍看得出是同一類 */
+  .part[data-kind="holding"] + .part[data-kind="holding"] {
+    background: var(--color-subtle);
+  }
+
+  .part[data-kind="cash"] {
+    background: var(--color-line-strong);
+  }
+
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-4);
+    color: var(--color-muted);
+    font-size: var(--text-xs);
+  }
+
+  .legend li::before {
+    content: "";
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    margin-right: 6px;
+    background: var(--color-line-strong);
+  }
+
+  .legend li[data-kind="holding"]::before {
+    background: var(--color-ink);
+  }
+
+  .legend li[data-kind="holding"] + li[data-kind="holding"]::before {
+    background: var(--color-subtle);
+  }
+
+  .legend b {
+    color: var(--color-ink);
+    font-weight: var(--weight-semibold);
+  }
+}

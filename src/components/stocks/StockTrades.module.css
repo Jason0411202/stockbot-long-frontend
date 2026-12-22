@@ -1,0 +1,98 @@
+.trades [data-area="side"] {
+  padding-block: 0;
+  vertical-align: middle;
+}
+
+.trades b {
+  font-weight: var(--weight-semibold);
+}
+
+.rate {
+  display: inline-block;
+  min-width: 68px;
+}
+
+.more {
+  padding: var(--space-4) var(--cell-pad);
+  border-top: 1px solid var(--color-line);
+  text-align: center;
+}
+
+/* 窄螢幕：每筆兩行，買賣章在最前面 */
+@media (max-width: 759px) {
+  .trades,
+  .trades tbody {
+    display: block;
+  }
+
+  .trades thead {
+    display: none;
+  }
+
+  .trades tbody tr {
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr) minmax(0, 1fr) minmax(86px, auto);
+    grid-template-areas:
+      "side date  reason result"
+      ".    price shares amount";
+    gap: 2px var(--space-3);
+    align-items: baseline;
+    padding: 11px var(--cell-pad);
+  }
+
+  .trades tbody tr + tr {
+    border-top: 1px solid var(--color-line);
+  }
+
+  .trades tbody tr > * {
+    padding: 0;
+    border: 0;
+    text-align: left;
+  }
+
+  .trades [data-area="side"] {
+    grid-area: side;
+    align-self: center;
+  }
+
+  .trades [data-area="date"] {
+    grid-area: date;
+    font-weight: var(--weight-semibold);
+  }
+
+  .trades [data-area="reason"] {
+    grid-area: reason;
+  }
+
+  .trades [data-area="price"] {
+    grid-area: price;
+  }
+
+  .trades [data-area="shares"] {
+    grid-area: shares;
+  }
+
+  .trades tbody tr > [data-area="amount"] {
+    grid-area: amount;
+    text-align: right;
+  }
+
+  .trades tbody tr > [data-area="result"] {
+    grid-area: result;
+    text-align: right;
+  }
+
+  .trades [data-label] {
+    color: var(--color-muted);
+    font-size: var(--text-xs);
+  }
+
+  .trades [data-label]::before {
+    content: attr(data-label) " ";
+    color: var(--color-subtle);
+  }
+
+  .rate {
+    display: none;
+  }
+}

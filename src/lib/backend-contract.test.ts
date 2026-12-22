@@ -1,7 +1,7 @@
 /**
  * 契約測試：用後端依真實行情、由實際 formatter 產生的輸出核對前端。
  * e2e/backend-contract/ 的三個 JSON 是從 stockbot-long-backend 的 internal/dto/testdata/ 原封複製的
- * （來源 commit b1d5393）；後端改版後重新複製，這份測試與 e2e/backend-contract.spec.ts 會指出前端該跟著改的地方。
+ * （來源 commit 6fc4ca1）；後端改版後重新複製，這份測試與 e2e/backend-contract.spec.ts 會指出前端該跟著改的地方。
  */
 
 import { readFileSync } from "node:fs";
@@ -289,16 +289,18 @@ describe("前端對真實輸出的處理", () => {
     const rule = (id: string) => rows.find((row) => row.line.id === id)!;
     const action = (text: string) => rows.find((row) => row.line.text === text)!;
     const marks = (id: string) => rule(id).marks.map((mark) => mark.mark);
+    const details = (id: string) => rule(id).marks.map((mark) => mark.detail);
 
     expect(marks("regime.bull")).toEqual(["no", "no"]);
     expect(marks("regime.bear")).toEqual(["yes", "yes"]);
-    expect(rule("regime.bull").details.map((detail) => detail.stockId)).toEqual(["00631L", "00830"]);
+    expect(rule("regime.bull").marks.map((mark) => mark.stockId)).toEqual(["00631L", "00830"]);
+    expect(details("regime.bull").every((detail) => detail.includes("日均線"))).toBe(true);
 
     // 00631L 沒有持股，賣出規則對它是略過；00830 有持股，兩條賣出規則都評估成不成立。
     expect(marks("sell.stop")).toEqual(["skip", "no"]);
     expect(marks("sell.trim")).toEqual(["skip", "no"]);
-    expect(rule("sell.stop").details).toEqual([{ stockId: "00830", text: "開盤 72.55 高於停利線 67.71" }]);
-    expect(rule("sell.trim").details).toEqual([{ stockId: "00830", text: "今天沒有轉空頭" }]);
+    expect(details("sell.stop")).toEqual(["沒有持股", "開盤 72.55 高於停利線 67.71"]);
+    expect(details("sell.trim")).toEqual(["沒有持股", "今天沒有轉空頭"]);
     expect(rule("sell.stop").reached).toBe(true);
     expect(action("整檔賣出。").reached).toBe(false);
     expect(action("賣到剩空頭持股上限。").reached).toBe(false);
@@ -316,7 +318,8 @@ describe("前端對真實輸出的處理", () => {
     expect(rule("buy.bear.regular").fired).toBe("buy");
     expect(rule("buy.bear.regular").marks.map((mark) => mark.fired)).toEqual([null, "buy"]);
     expect(action("用剩餘現金的 2% 買進。")).toMatchObject({ reached: true, fired: "buy" });
-    expect(rule("buy.bear.regular").details).toEqual([{ stockId: "00830", text: "買進 250 股" }]);
+    expect(action("用剩餘現金的 2% 買進。").orders.map(({ stockId, order }) => [stockId, order.shares])).toEqual([["00830", 250]]);
+    expect(details("buy.bear.regular")).toEqual(["", "買進 250 股"]);
 
     // 限制規則沒有任何一檔觸發：整組變暗；沒走到的路徑（00631L 沒有 limits 項目）顯示為略過。
     for (const id of ["limits.cap", "limits.target", "limits.daily", "limits.min"]) {

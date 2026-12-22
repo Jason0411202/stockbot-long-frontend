@@ -1,16 +1,12 @@
-import { PageShell } from "@/components/ui";
-import { RealizedSection } from "@/components/portfolio/RealizedSection";
+import type { Metadata } from "next";
 
-export const metadata = { title: "已實現損益" };
+import { Realized } from "@/components/realized/Realized";
+
+export const metadata: Metadata = {
+  title: "已實現損益",
+  description: "每次賣出賺了還是賠了、為什麼賣，以及當時賣掉的買進批次。",
+};
 
 export default function RealizedPage() {
-  return (
-    <PageShell
-      eyebrow="Portfolio"
-      title="已實現損益"
-      description="已完成買賣平倉的交易，實際入袋的損益紀錄。"
-    >
-      <RealizedSection />
-    </PageShell>
-  );
+  return <Realized />;
 }

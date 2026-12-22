@@ -1,112 +1,155 @@
-/* Design tokens — fintech dashboard, dark-first.
- * 為 P&L / 圖表產品「刻意」選定的暗色方向（非自動套暗色）。
- * 結構預留 light 變體：日後加 @media (prefers-color-scheme: light) 覆寫即可。 */
+/*
+ * 設計變數：整個網站只從這裡取色、字級與間距。
+ *
+ * 版面概念是一本帳冊：深墨色書脊（頁首）、冷調紙面（頁面底色）、白色帳頁（內容），用細線分格。
+ * 顏色只在有意義時出現：紅＝賺／買／多，綠＝賠／賣／空（台股慣例），藍＝策略，灰＝買進持有，琥珀＝系統警示。
+ * 深色主題用同一組變數名稱另外挑色（不是自動反相），圖表用色兩個主題都做過色盲辨識檢查。
+ */
 
 :root {
-  /* ── Surfaces (由深到淺的分層) ── */
-  --color-bg: oklch(16% 0.014 255);
-  --color-bg-elevated: oklch(19% 0.015 255);
-  --color-surface: oklch(22% 0.016 255);
-  --color-surface-raised: oklch(26% 0.018 255);
-  --color-border: oklch(32% 0.02 255);
-  --color-border-strong: oklch(40% 0.024 255);
+  color-scheme: light;
 
-  /* ── Text ── */
-  --color-text: oklch(96% 0.006 255);
-  --color-text-muted: oklch(74% 0.014 255);
-  --color-text-faint: oklch(60% 0.016 255);
+  /* 紙面與帳頁 */
+  --color-page: #eef1f5;
+  --color-sheet: #ffffff;
+  --color-wash: #f5f7fa;
+  --color-wash-strong: #e8ecf1;
 
-  /* ── Accent (teal) ── */
-  --color-accent: oklch(76% 0.13 195);
-  --color-accent-strong: oklch(70% 0.14 195);
-  --color-accent-contrast: oklch(18% 0.03 230);
-  --color-accent-soft: oklch(76% 0.13 195 / 0.12);
+  /* 書脊（頁首與手機分頁列） */
+  --color-band: #16243a;
+  --color-band-ink: #ffffff;
+  --color-band-muted: #b4c1d3;
+  --color-band-hover: #24354f;
 
-  /* ── Semantic P&L（台股慣例：漲／獲利 = 紅，跌／虧損 = 綠） ── */
-  --color-profit: oklch(64% 0.21 25); /* 獲利 / 漲 (紅) */
-  --color-profit-soft: oklch(64% 0.21 25 / 0.15);
-  --color-loss: oklch(72% 0.16 152); /* 虧損 / 跌 (綠) */
-  --color-loss-soft: oklch(72% 0.16 152 / 0.14);
-  --color-neutral: var(--color-text-muted);
+  /* 墨色 */
+  --color-ink: #16202e;
+  --color-muted: #4d596a;
+  --color-subtle: #606c7d;
+  --color-inverse: #ffffff;
 
-  /* ── Pass / Fail（「通過 / 未過」語意，與漲跌無關） ── */
-  --color-pass: oklch(74% 0.16 152); /* 通過 (綠) */
-  --color-pass-soft: oklch(74% 0.16 152 / 0.14);
-  --color-fail: oklch(66% 0.2 26); /* 未過 / 風險 (紅) */
-  --color-fail-soft: oklch(66% 0.2 26 / 0.14);
+  /* 線 */
+  --color-line: #dfe4ea;
+  --color-line-strong: #bcc5d0;
 
-  /* ── Warn（回放中、錯誤與需留意的提示；刻意避開漲跌的紅綠，不會被讀成損益） ── */
-  --color-warn: oklch(82% 0.12 85);
-  --color-warn-soft: oklch(82% 0.12 85 / 0.14);
-  --color-warn-border: oklch(82% 0.12 85 / 0.45);
+  /* 強調色：連結、焦點、策略 */
+  --color-accent: #1f5aa6;
+  --color-accent-soft: #e8eff8;
 
-  /* ── Chart series ── */
-  --color-chart-line: oklch(72% 0.13 230);
-  --color-chart-buy-open: oklch(66% 0.2 26); /* 未獲利了結買點 (紅) */
-  --color-chart-buy-closed: oklch(74% 0.16 152); /* 已獲利了結買點 (綠) */
-  --color-chart-sell: oklch(72% 0.2 330); /* 賣出點 (洋紅) */
-  --color-chart-grid: oklch(32% 0.02 255 / 0.5);
+  /* 損益與買賣（台股慣例：紅漲綠跌） */
+  --color-profit: #c2272d;
+  --color-profit-soft: #fbedec;
+  --color-loss: #0b7747;
+  --color-loss-soft: #e7f4ed;
 
-  /* ── 權益曲線（歷史策略績效折線圖） ── */
-  --color-equity-strat: oklch(76% 0.13 195); /* 本策略 (品牌 teal) */
-  --color-equity-bh: oklch(70% 0.03 255); /* 買進持有 (中性灰) */
-  --color-equity-up: oklch(64% 0.21 25); /* 期末高於期初 (漲・紅) */
-  --color-equity-down: oklch(72% 0.16 152); /* 期末低於期初 (跌・綠) */
-  --color-equity-holding: oklch(76% 0.13 195); /* 持股市值堆疊 */
-  --color-equity-cash: oklch(70% 0.05 255); /* 預備現金堆疊 */
+  /* 系統警示（錯誤、過期資料），不和漲跌混用 */
+  --color-warn: #8a5700;
+  --color-warn-soft: #fdf5e3;
+  --color-warn-border: #e2c48b;
 
-  /* ── Typography ── */
-  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system,
-    "Segoe UI", "Noto Sans TC", sans-serif;
-  --font-mono: var(--font-mono-jb), ui-monospace, "SFMono-Regular", "Cascadia Code",
-    monospace;
+  /* 圖表 */
+  --chart-strategy: #1f5aa6;
+  --chart-benchmark: #7e8998;
+  --chart-cash: #b0620c;
+  --chart-holding: #009095;
+  --chart-ledger: #8a4fc0;
+  --chart-capital: #4d596a;
+  --chart-grid: #e6eaef;
+  --chart-axis: #bcc5d0;
 
-  --text-xs: 0.75rem;
-  --text-sm: 0.8125rem;
-  --text-base: clamp(0.9rem, 0.86rem + 0.2vw, 1rem);
-  --text-lg: clamp(1.05rem, 1rem + 0.3vw, 1.2rem);
-  --text-xl: clamp(1.3rem, 1.2rem + 0.5vw, 1.6rem);
-  --text-2xl: clamp(1.7rem, 1.4rem + 1.2vw, 2.4rem);
-  --text-3xl: clamp(2.2rem, 1.7rem + 2.4vw, 3.6rem);
+  --shadow-pop: 0 6px 24px rgb(22 32 46 / 16%), 0 1px 3px rgb(22 32 46 / 12%);
+  --color-backdrop: rgb(22 32 46 / 48%);
 
-  --weight-normal: 400;
+  /* 字型：數字與拉丁字用自架的 Archivo 子集，中文用系統字型 */
+  --font-sans: var(--font-figures), "PingFang TC", "Noto Sans TC", "Noto Sans CJK TC", "Microsoft JhengHei UI",
+    "Microsoft JhengHei", system-ui, sans-serif;
+
+  --text-2xs: 0.75rem;
+  --text-xs: 0.8125rem;
+  --text-sm: 0.875rem;
+  --text-base: 0.9375rem;
+  --text-md: 1.0625rem;
+  --text-lg: 1.1875rem;
+  --text-xl: 1.5rem;
+  --text-2xl: 1.875rem;
+  --text-hero: clamp(2.625rem, 1.9rem + 2.6vw, 3.625rem);
+
+  --weight-regular: 400;
   --weight-medium: 500;
   --weight-semibold: 600;
   --weight-bold: 700;
 
-  --leading-tight: 1.15;
-  --leading-normal: 1.5;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
 
-  /* ── Spacing ── */
-  --space-1: 0.25rem;
-  --space-2: 0.5rem;
-  --space-3: 0.75rem;
-  --space-4: 1rem;
-  --space-5: 1.5rem;
-  --space-6: 2rem;
-  --space-8: 3rem;
-  --space-10: 4rem;
-  --space-section: clamp(2.5rem, 1.8rem + 3vw, 5rem);
+  --radius: 4px;
+  --radius-sm: 2px;
 
-  /* ── Radius ── */
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 16px;
-  --radius-xl: 22px;
-  --radius-pill: 999px;
+  --page-width: 1280px;
+  --page-gutter: 24px;
+  --cell-pad: 20px;
+  --header-height: 54px;
+  --tabbar-height: 0px;
+}
 
-  /* ── Elevation ── */
-  --shadow-sm: 0 1px 2px oklch(0% 0 0 / 0.3);
-  --shadow-md: 0 8px 24px -8px oklch(0% 0 0 / 0.5);
-  --shadow-lg: 0 24px 60px -20px oklch(0% 0 0 / 0.6);
-  --shadow-glow: 0 0 0 1px var(--color-accent-soft), 0 8px 30px -12px oklch(76% 0.13 195 / 0.35);
+:root[data-theme="dark"] {
+  color-scheme: dark;
 
-  /* ── Motion ── */
-  --duration-fast: 140ms;
-  --duration-normal: 240ms;
-  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --color-page: #10161e;
+  --color-sheet: #171e28;
+  --color-wash: #1c2430;
+  --color-wash-strong: #26303d;
 
-  /* ── Layout ── */
-  --content-max: 1180px;
-  --header-height: 64px;
+  --color-band: #080c12;
+  --color-band-ink: #f2f5f9;
+  --color-band-muted: #a3aebd;
+  --color-band-hover: #1a232f;
+
+  --color-ink: #e6eaf0;
+  --color-muted: #a9b4c2;
+  --color-subtle: #8d99a9;
+  --color-inverse: #10161e;
+
+  --color-line: #29323f;
+  --color-line-strong: #465364;
+
+  --color-accent: #82b1ef;
+  --color-accent-soft: #1b2a3f;
+
+  --color-profit: #f2736b;
+  --color-profit-soft: #35201f;
+  --color-loss: #46bf88;
+  --color-loss-soft: #152e24;
+
+  --color-warn: #e2ae45;
+  --color-warn-soft: #2d2512;
+  --color-warn-border: #6d5521;
+
+  --chart-strategy: #5b97e3;
+  --chart-benchmark: #8b97a6;
+  --chart-cash: #cf7e2c;
+  --chart-holding: #17a2a6;
+  --chart-ledger: #a679de;
+  --chart-capital: #a9b4c2;
+  --chart-grid: #232c38;
+  --chart-axis: #465364;
+
+  --shadow-pop: 0 8px 28px rgb(0 0 0 / 52%), 0 0 0 1px #2f3947;
+  --color-backdrop: rgb(4 7 11 / 68%);
+}
+
+/* 手機：縮小留白，底部留出分頁列的高度 */
+@media (max-width: 959px) {
+  :root {
+    --page-gutter: 14px;
+    --cell-pad: 16px;
+    --header-height: 48px;
+    --tabbar-height: 58px;
+  }
 }

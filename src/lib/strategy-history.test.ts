@@ -14,7 +14,6 @@ import {
   isReplaying,
   knownLatestDate,
   neighbourDates,
-  shortDate,
   statusPill,
   summaryParts,
   toSelection,
@@ -159,14 +158,6 @@ describe("historyTotal / historySignature", () => {
     // 輪詢帶 limit 只影響 entries，不影響簽名。
     expect(historySignature(history({ entries: [entry("2026-11-20")] }))).toBe(historySignature(history()));
     expect(historySignature(undefined)).toBe("");
-  });
-});
-
-describe("shortDate", () => {
-  it("把 YYYY-MM-DD 縮成 MM/DD，格式不符時原樣回傳", () => {
-    expect(shortDate("2026-10-14")).toBe("10/14");
-    expect(shortDate("2026-1-4")).toBe("2026-1-4");
-    expect(shortDate("")).toBe("");
   });
 });
 

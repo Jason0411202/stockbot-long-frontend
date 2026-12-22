@@ -2,14 +2,18 @@
 
 import { useMemo, type CSSProperties } from "react";
 
-import { Button } from "@/components/ui/Button";
+import { RegimeTag } from "@/components/ui/Seal";
+import { Segmented } from "@/components/ui/Segmented";
 import type { StrategyDefinition, StrategyMonitorStock } from "@/lib/api/strategy-types";
+import { formatNumber, formatShares } from "@/lib/format";
 import {
   ALL_STOCKS,
   buildPseudocodeRows,
   MARK_GLYPH,
   MARK_LABEL,
   type PseudocodeMark,
+  type PseudocodeOrder,
+  type PseudocodeRow,
 } from "@/lib/strategy-path";
 
 import styles from "./PseudocodeSection.module.css";
@@ -21,92 +25,118 @@ interface PseudocodeSectionProps {
   filter: string;
 }
 
-/** 虛擬碼區塊：先寫簡介，再依縮排逐行列出規則；每條規則右側標示各檔的結果，下方列出說明。 */
+/**
+ * 交易策略虛擬碼：左邊是規則（依縮排逐行列出），右邊每檔一欄，寫出那條規則成不成立和依據。
+ * 從上往下看一欄，就是那一檔當天的決策過程；沒有股票走到的規則用淡色。
+ */
 export function PseudocodeSection({ definition, stocks, filter }: PseudocodeSectionProps) {
   const rows = useMemo(
     () => buildPseudocodeRows(definition.lines, stocks, filter),
     [definition.lines, stocks, filter],
   );
-  const hasData = stocks.length > 0;
+  const groups = useMemo(() => groupBySection(rows), [rows]);
+  const visible = filter === ALL_STOCKS ? stocks : stocks.filter((stock) => stock.stock_id === filter);
 
   return (
-    <div className={styles.block}>
-      <div className={styles.intro}>
+    <>
+      <p className={styles.intro}>
         {definition.intro.map((text) => (
-          <p key={text}>{text}</p>
+          <span key={text}>{text}</span>
         ))}
-      </div>
-      {hasData ? (
-        <p className={styles.legend}>
-          <span>
-            <b className={styles.legendYes}>✓</b> 成立
-          </span>
-          <span>
-            <b>✗</b> 不成立
-          </span>
-          <span>
-            <b>—</b> 略過或沒走到
-          </span>
-          <span>
-            <b className={styles.legendBuy}>✓</b>
-            <b className={styles.legendSell}>✓</b> 觸發當天的買進／賣出
-          </span>
-          <span>變暗的規則＝這天沒有股票走到</span>
-        </p>
-      ) : null}
-      <ul className={styles.lines}>
-        {rows.map((row, index) => (
-          <li
-            key={`${index}-${row.line.id || row.line.text}`}
-            className={styles.line}
-            style={{ "--depth": row.line.depth } as CSSProperties}
-            data-depth={row.line.depth}
-            data-action={row.action || undefined}
-            data-reached={row.reached}
-            data-fired={row.fired ?? undefined}
-            data-rule={row.line.id || undefined}
-          >
-            <div className={styles.lineMain}>
-              <span className={styles.text}>{row.line.text}</span>
-              {row.marks.length > 0 ? (
-                <span className={styles.marks}>
-                  {row.marks.map((mark) => (
-                    <Mark key={mark.stockId} mark={mark} />
-                  ))}
-                </span>
-              ) : null}
-            </div>
-            {row.details.length > 0 ? (
-              <ul className={styles.details}>
-                {row.details.map((detail) => (
-                  <li key={detail.stockId}>
-                    <span className={`${styles.detailId} num`}>{detail.stockId}</span>
-                    {detail.text}
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-          </li>
+        {visible.length > 0 ? <span>淡色的規則這天沒有走到。</span> : null}
+      </p>
+      <table className={styles.table} data-columns={visible.length}>
+        <caption className="visually-hidden">交易策略的規則，以及各檔當天的判斷結果</caption>
+        <thead>
+          <tr>
+            <th scope="col">規則</th>
+            {visible.map((stock) => (
+              <th key={stock.stock_id} scope="col">
+                <span>{stock.stock_id}</span>
+                <RegimeTag bull={stock.status === "evaluated" ? stock.bull : null} />
+              </th>
+            ))}
+          </tr>
+        </thead>
+        {groups.map((group, index) => (
+          <tbody key={index}>
+            {group.map((row, line) => (
+              <Rule key={`${line}-${row.line.id || row.line.text}`} row={row} stocks={visible} />
+            ))}
+          </tbody>
         ))}
-      </ul>
-    </div>
+      </table>
+    </>
   );
 }
 
-/** 單檔標記：股票代號 + ✓／✗／—；委託由這條規則觸發時依買賣上色。 */
-function Mark({ mark }: { mark: PseudocodeMark }) {
+/** 以沒有縮排的標題行為界，把規則分成幾組。 */
+function groupBySection(rows: readonly PseudocodeRow[]): PseudocodeRow[][] {
+  const groups: PseudocodeRow[][] = [];
+  for (const row of rows) {
+    if (row.line.depth === 0 || groups.length === 0) groups.push([row]);
+    else groups[groups.length - 1].push(row);
+  }
+  return groups;
+}
+
+/** 一條規則：標題行橫跨整列，其餘每檔一格。 */
+function Rule({ row, stocks }: { row: PseudocodeRow; stocks: readonly StrategyMonitorStock[] }) {
+  const { line, action, reached, fired, marks, orders } = row;
+  const heading = line.depth === 0 && marks.length === 0;
   return (
-    <span
-      className={styles.mark}
-      role="img"
-      aria-label={`${mark.stockId}：${MARK_LABEL[mark.mark]}`}
-      data-mark={mark.mark}
-      data-fired={mark.fired ?? undefined}
+    <tr
+      className={styles.rule}
+      data-heading={heading || undefined}
+      data-action={action || undefined}
+      data-reached={reached}
+      data-fired={fired ?? undefined}
+      data-rule={line.id || undefined}
+      style={{ "--depth": Math.max(0, line.depth - 1) } as CSSProperties}
     >
-      <span className="num">{mark.stockId}</span>
-      <span className={styles.glyph} aria-hidden="true">
+      <th scope={heading ? "rowgroup" : "row"} colSpan={heading ? stocks.length + 1 : undefined}>
+        {line.text}
+      </th>
+      {heading
+        ? null
+        : stocks.map((stock) => {
+            const id = stock.stock_id;
+            const mark = marks.find((candidate) => candidate.stockId === id);
+            const order = orders.find((candidate) => candidate.stockId === id);
+            return (
+              <td
+                key={id}
+                data-stock={id}
+                data-mark={mark?.mark}
+                data-fired={mark?.fired ?? order?.order.side}
+                data-empty={!order && (!mark || (mark.mark === "skip" && !mark.detail)) ? "" : undefined}
+              >
+                {mark ? <MarkText mark={mark} /> : order ? <OrderText order={order} /> : null}
+              </td>
+            );
+          })}
+    </tr>
+  );
+}
+
+/** 一檔在一條規則上的結果：符號加上依據；後端沒有寫依據時補上「成立／不成立」。 */
+function MarkText({ mark }: { mark: PseudocodeMark }) {
+  const label = MARK_LABEL[mark.mark];
+  return (
+    <>
+      <span className={styles.glyph} role="img" aria-label={`${mark.stockId}：${label}`} data-fired={mark.fired ?? undefined}>
         {MARK_GLYPH[mark.mark]}
       </span>
+      {mark.detail ? <span>{mark.detail}</span> : mark.mark === "skip" ? null : <span aria-hidden="true">{label}</span>}
+    </>
+  );
+}
+
+/** 動作行實際成交的委託；金額不寫在這裡，倍率才不會和帳戶數字對不起來。 */
+function OrderText({ order: { order } }: { order: PseudocodeOrder }) {
+  return (
+    <span className={styles.order}>
+      {order.side === "buy" ? "買進" : "賣出"} {formatShares(order.shares)} 股，每股 {formatNumber(order.price)}
     </span>
   );
 }
@@ -117,15 +147,8 @@ interface StockFilterProps {
   onChange: (value: string) => void;
 }
 
-/** 股票篩選（全部／各檔）：只影響虛擬碼的標記與說明。 */
+/** 股票篩選（全部／各檔）：只影響虛擬碼的欄位與淡色判斷。 */
 export function StockFilter({ stocks, value, onChange }: StockFilterProps) {
-  return (
-    <div className={styles.filter} role="group" aria-label="股票篩選">
-      {[ALL_STOCKS, ...stocks].map((id) => (
-        <Button key={id} size="sm" active={value === id} aria-pressed={value === id} onClick={() => onChange(id)}>
-          {id === ALL_STOCKS ? "全部" : id}
-        </Button>
-      ))}
-    </div>
-  );
+  const options = [{ value: ALL_STOCKS, label: "全部" }, ...stocks.map((id) => ({ value: id, label: id }))];
+  return <Segmented label="股票篩選" options={options} value={value} onChange={onChange} />;
 }

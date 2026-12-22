@@ -1,0 +1,18 @@
+.spark {
+  width: 100%;
+  min-width: 0;
+}
+
+.line {
+  fill: none;
+  stroke: var(--color-muted);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.dot {
+  fill: var(--color-ink);
+  stroke: var(--color-sheet);
+  stroke-width: 2;
+}

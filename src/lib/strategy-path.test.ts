@@ -92,16 +92,13 @@ describe("buildPseudocodeRows", () => {
     expect(rows.filter((row) => row.action).every((row) => row.marks.length === 0)).toBe(true);
   });
 
-  it("說明只列成立或不成立且有文字的項目，並帶股票代號", () => {
+  it("每個標記帶著該檔的判斷依據；略過的也留下原因，沒走到或沒寫的為空字串", () => {
     const rows = buildPseudocodeRows(LINES, [trader, stopper]);
-    const byId = (id: string) => rows.find((row) => row.line.id === id)!;
-    expect(byId("sell.stop").details).toEqual([
-      { stockId: "A", text: "開盤高於停利線" },
-      { stockId: "B", text: "跌破停利線" },
-    ]);
-    // skip 的說明不列；成立但沒有說明文字的也不列。
-    expect(byId("sell.trim").details).toEqual([]);
-    expect(byId("buy.bull").details).toEqual([]);
+    const details = (id: string) => rows.find((row) => row.line.id === id)!.marks.map((m) => m.detail);
+    expect(details("sell.stop")).toEqual(["開盤高於停利線", "跌破停利線"]);
+    expect(details("sell.trim")).toEqual(["今天沒有轉空頭", ""]);
+    expect(details("buy.bull")).toEqual(["", ""]);
+    expect(details("buy.bull.regular")).toEqual(["已滿 14 天", ""]);
   });
 
   it("沒有任何股票走到的規則與其動作行、標題行變暗", () => {
@@ -132,11 +129,10 @@ describe("buildPseudocodeRows", () => {
     expect(rows.find((row) => row.line.id === "buy.bull.regular")!.reached).toBe(true);
   });
 
-  it("股票篩選只留該檔的標記、說明，也只以該檔判斷是否走到", () => {
+  it("股票篩選只留該檔的標記與依據，也只以該檔判斷是否走到", () => {
     const rowsA = buildPseudocodeRows(LINES, [trader, stopper], "A");
     const stopA = rowsA.find((row) => row.line.id === "sell.stop")!;
-    expect(stopA.marks.map((m) => m.stockId)).toEqual(["A"]);
-    expect(stopA.details).toEqual([{ stockId: "A", text: "開盤高於停利線" }]);
+    expect(stopA.marks.map((m) => [m.stockId, m.detail])).toEqual([["A", "開盤高於停利線"]]);
     // 篩成 A 後，只有 B 成立的「整檔賣出」不再走到。
     expect(rowsA.find((row) => row.line.text === "整檔賣出。")!.reached).toBe(false);
 
@@ -159,9 +155,21 @@ describe("buildPseudocodeRows", () => {
     expect(rows.find((row) => row.line.text === "賣到剩上限。")!.fired).toBeNull();
   });
 
-  it("尚無股票資料時所有行都不淡化，也沒有標記與說明", () => {
+  it("成交的委託列在觸發規則底下的動作行，篩掉的股票不列", () => {
+    const orders = (filter?: string) =>
+      buildPseudocodeRows(LINES, [trader, stopper], filter)
+        .filter((row) => row.orders.length > 0)
+        .map((row) => [row.line.text, row.orders.map(({ stockId, order }) => `${stockId} ${order.side}`)]);
+    expect(orders()).toEqual([
+      ["整檔賣出。", ["B sell"]],
+      ["買進。", ["A buy"]],
+    ]);
+    expect(orders("A")).toEqual([["買進。", ["A buy"]]]);
+  });
+
+  it("尚無股票資料時所有行都不淡化，也沒有標記與委託", () => {
     const rows = buildPseudocodeRows(LINES, []);
-    expect(rows.every((row) => row.reached && row.marks.length === 0 && row.details.length === 0)).toBe(true);
+    expect(rows.every((row) => row.reached && row.marks.length === 0 && row.orders.length === 0)).toBe(true);
     expect(rows.every((row) => row.fired === null)).toBe(true);
   });
 

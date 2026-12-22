@@ -1,75 +1,60 @@
-import { expect, test } from "@playwright/test";
+/**
+ * 煙霧測試：不攔截 API，直接用真實後端的資料開每一頁，確認內容有載入、沒有未捕捉的錯誤。
+ * 只檢查和當天持股、行情無關的部分；也可以對正式環境執行：
+ *   PLAYWRIGHT_BASE_URL=https://stockbot-long-frontend.vercel.app npx playwright test smoke
+ */
 
-/** 收集 page 上的 JS runtime error，供斷言「無未捕捉錯誤」。 */
-function trackPageErrors(page: import("@playwright/test").Page): string[] {
+import { expect, test, type Page } from "@playwright/test";
+
+import { horizontalOverflow } from "./strategy-helpers";
+
+/** 開啟頁面並收集未捕捉的錯誤。 */
+async function open(page: Page, path: string): Promise<string[]> {
   const errors: string[] = [];
-  page.on("pageerror", (e) => errors.push(String(e)));
+  page.on("pageerror", (error) => errors.push(String(error)));
+  await page.goto(path);
   return errors;
 }
 
-test("首頁：hero、即時快照與功能導覽", async ({ page }) => {
-  const errors = trackPageErrors(page);
-  await page.goto("/");
+/** 真實後端的回應時間不固定，內容多等一會兒。 */
+const LOADED = { timeout: 20_000 };
 
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("模擬交易系統");
-  await expect(page.getByRole("navigation", { name: "主導覽" })).toBeVisible();
-  await page.screenshot({ path: "test-results/home.png", fullPage: true });
+const PAGES = [
+  { path: "/", heading: "長線股票模擬交易系統", content: "總資產" },
+  { path: "/strategy_monitor", heading: "策略監控", content: "交易策略（虛擬碼）" },
+  { path: "/unrealized_gains_losses", heading: "未實現損益", content: /總投資成本|目前沒有持股/ },
+  { path: "/realized_gains_losses", heading: "已實現損益", content: /賺錢的次數|還沒有賣出過/ },
+  { path: "/stock_statistic_data", heading: "追蹤標的", content: "上次比現在便宜" },
+  { path: "/performance", heading: "策略績效", content: "和買進持有比" },
+];
 
+for (const { path, heading, content } of PAGES) {
+  test(`${heading}（${path}）：載入真實資料，沒有錯誤`, async ({ page }, testInfo) => {
+    const errors = await open(page, path);
+    await expect(page.getByRole("heading", { level: 1, name: heading })).toBeAttached();
+    await expect(page.locator("main").getByText(content).first()).toBeVisible(LOADED);
+    await expect(page.locator("main")).not.toContainText(/無法載入|暫時讀不到|undefined|NaN/, LOADED);
+    await testInfo.attach("page", { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
+    expect(errors).toEqual([]);
+  });
+}
+
+test("個股：走勢圖可以切換時間範圍，鍵盤可以逐日讀值", async ({ page }) => {
+  const errors = await open(page, "/stocks/00631L");
+  const chart = page.getByRole("slider", { name: /^00631L 收盤價走勢/ });
+  await expect(chart).toBeVisible(LOADED);
+  const year = Number(await chart.getAttribute("aria-valuemax"));
+  await page.getByRole("button", { name: "全部", exact: true }).click();
+  await expect.poll(async () => Number(await chart.getAttribute("aria-valuemax"))).toBeGreaterThan(year);
+  await chart.focus();
+  await chart.press("Home");
+  await expect(chart).toHaveAttribute("aria-valuenow", "0");
   expect(errors).toEqual([]);
 });
 
-test("未實現損益：標題 + 摘要/表格", async ({ page }) => {
-  const errors = trackPageErrors(page);
-  await page.goto("/unrealized_gains_losses");
-
-  await expect(page.getByRole("heading", { name: "未實現損益" })).toBeVisible();
-  await expect(page.getByText("00631L").first()).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByText("總投資成本").first()).toBeVisible();
-  await page.screenshot({ path: "test-results/unrealized.png", fullPage: true });
-
-  expect(errors).toEqual([]);
-});
-
-test("已實現損益：標題 + 表格", async ({ page }) => {
-  const errors = trackPageErrors(page);
-  await page.goto("/realized_gains_losses");
-
-  await expect(page.getByRole("heading", { name: "已實現損益" })).toBeVisible();
-  await page.screenshot({ path: "test-results/realized.png", fullPage: true });
-
-  expect(errors).toEqual([]);
-});
-
-test("追蹤標的：列出標的並可連到個股圖", async ({ page }) => {
-  const errors = trackPageErrors(page);
-  await page.goto("/stock_statistic_data");
-
-  await expect(page.getByText("00631L").first()).toBeVisible({ timeout: 15_000 });
-  await page.screenshot({ path: "test-results/statistics.png", fullPage: true });
-
-  expect(errors).toEqual([]);
-});
-
-test("個股歷史：圖表 canvas 與時間範圍切換", async ({ page }) => {
-  const errors = trackPageErrors(page);
-  await page.goto("/stocks/00631L");
-
-  await expect(page.getByRole("group", { name: "時間範圍" })).toBeVisible();
-  await expect(page.locator("canvas")).toBeVisible({ timeout: 15_000 });
-
-  await page.getByRole("button", { name: "全部" }).click();
-  await expect(page.locator("canvas")).toBeVisible();
-  await page.screenshot({ path: "test-results/stock-chart.png", fullPage: true });
-
-  expect(errors).toEqual([]);
-});
-
-test("RWD：手機寬度首頁無水平溢位", async ({ page }) => {
+test("手機寬度：首頁沒有水平溢位", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
-  await page.goto("/");
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-  );
-  expect(overflow).toBeLessThanOrEqual(1);
-  await page.screenshot({ path: "test-results/home-mobile.png", fullPage: true });
+  await open(page, "/");
+  await expect(page.getByText("總資產").first()).toBeVisible(LOADED);
+  expect(await horizontalOverflow(page)).toBeLessThanOrEqual(1);
 });

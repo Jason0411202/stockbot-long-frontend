@@ -110,9 +110,30 @@ export interface PerformanceSummary {
   total_pnl: number;
   /** 總報酬率 (%) = 總損益 / 投入本金 */
   total_return_rate: number;
+  /** 和前一個交易日收盤相比的資產變動；資料不足時為 null，舊版後端沒有這個欄位 */
+  day_change?: DayChange | null;
 
   // ── 回測績效（資料不足或評估失敗時為 null） ──
   backtest: BacktestPerformance | null;
+}
+
+/** 總資產在一個交易日內的變動。 */
+export interface DayChange {
+  /** 估值日 (YYYY-MM-DD) */
+  date: string;
+  /** 比較基準日：前一個交易日 */
+  from_date: string;
+  /** 變動金額 */
+  amount: number;
+  /** 變動率 (%) */
+  rate: number | null;
+}
+
+/** 某一個日曆年的報酬率（小數）；頭尾兩年可能不滿一年。 */
+export interface AnnualReturn {
+  year: number;
+  strategy: number | null;
+  buy_hold: number | null;
 }
 
 /** 以 config 期初一次性本金跑全期回測（策略 vs 買進持有）的績效輸出。 */
@@ -139,6 +160,8 @@ export interface BacktestPerformance {
   trail_sells: number;
   /** 策略期末閒置現金（現金尾巴） */
   final_cash: number;
+  /** 逐年報酬（由舊到新）；舊版後端沒有這個欄位 */
+  annual_returns?: AnnualReturn[];
 }
 
 /** 一條權益曲線（策略 / B&H）在全期回測下的核心績效指標。比率欄位邊界可能為 null。 */

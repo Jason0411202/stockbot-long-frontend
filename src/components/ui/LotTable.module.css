@@ -1,0 +1,85 @@
+/* 窄螢幕：每筆一塊，日期、原因與損益在最上面，其餘用小字附上名稱。這裡調整的是共用的 Table，所以不放進 ui 層。 */
+@media (max-width: 759px) {
+  .lots,
+  .lots tbody {
+    display: block;
+  }
+
+  .lots thead {
+    display: none;
+  }
+
+  .lots tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(76px, auto);
+    grid-template-areas:
+      "date   reason pnl"
+      "price  shares rate"
+      "cost   value  days";
+    gap: 2px var(--space-3);
+    align-items: baseline;
+    padding: 11px var(--cell-pad);
+  }
+
+  .lots tbody tr + tr {
+    border-top: 1px solid var(--color-line);
+  }
+
+  .lots tbody tr > * {
+    padding: 0;
+    border: 0;
+    text-align: left;
+  }
+
+  .lots [data-area="date"] {
+    grid-area: date;
+    font-weight: var(--weight-semibold);
+  }
+
+  .lots [data-area="reason"] {
+    grid-area: reason;
+  }
+
+  .lots [data-area="price"] {
+    grid-area: price;
+  }
+
+  .lots [data-area="shares"] {
+    grid-area: shares;
+  }
+
+  .lots [data-area="cost"] {
+    grid-area: cost;
+  }
+
+  .lots [data-area="value"] {
+    grid-area: value;
+  }
+
+  .lots [data-area="pnl"] {
+    grid-area: pnl;
+    text-align: right;
+  }
+
+  .lots [data-area="rate"] {
+    grid-area: rate;
+    font-size: var(--text-xs);
+    text-align: right;
+  }
+
+  .lots [data-area="days"] {
+    grid-area: days;
+    font-size: var(--text-xs);
+    text-align: right;
+  }
+
+  .lots [data-label] {
+    color: var(--color-muted);
+    font-size: var(--text-xs);
+  }
+
+  .lots [data-label]::before {
+    content: attr(data-label) " ";
+    color: var(--color-subtle);
+  }
+}

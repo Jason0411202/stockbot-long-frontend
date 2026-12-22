@@ -1,0 +1,86 @@
+@layer ui {
+  .sheet {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: 1px;
+    border: 1px solid var(--color-line);
+    border-top: 2px solid var(--color-ink);
+    background: var(--color-line);
+  }
+
+  .cell {
+    grid-column: 1 / -1;
+    min-width: 0;
+    padding: var(--cell-pad);
+    background: var(--color-sheet);
+  }
+
+  .cell[data-flush] {
+    padding-inline: 0;
+    padding-bottom: 0;
+  }
+
+  .cell[data-flush] > .head {
+    padding-inline: var(--cell-pad);
+  }
+
+  .head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2) var(--space-4);
+    margin-bottom: var(--space-4);
+  }
+
+  /* 寬度不夠時先讓補充說明換到標題下一行；連標題都放不下，操作才換到下一列 */
+  .heading {
+    display: flex;
+    flex: 1 1 0;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 var(--space-3);
+    min-width: min-content;
+  }
+
+  .title {
+    font-size: var(--text-md);
+    font-weight: var(--weight-bold);
+    white-space: nowrap;
+  }
+
+  .meta {
+    color: var(--color-subtle);
+    font-size: var(--text-xs);
+  }
+
+  @media (min-width: 960px) {
+    .cell[data-span="3"] {
+      grid-column: span 3;
+    }
+
+    .cell[data-span="4"] {
+      grid-column: span 4;
+    }
+
+    .cell[data-span="5"] {
+      grid-column: span 5;
+    }
+
+    .cell[data-span="6"] {
+      grid-column: span 6;
+    }
+
+    .cell[data-span="7"] {
+      grid-column: span 7;
+    }
+
+    .cell[data-span="8"] {
+      grid-column: span 8;
+    }
+
+    .cell[data-span="9"] {
+      grid-column: span 9;
+    }
+  }
+}

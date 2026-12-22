@@ -1,20 +1,21 @@
-import type { Metadata } from "next";
-import { Inter, JetBrains_Mono } from "next/font/google";
-
-import { SiteHeader } from "@/components/layout/SiteHeader";
-import { AmountScaleProvider } from "@/contexts/AmountScaleContext";
+// 最先載入：全站的樣式分層順序在這裡宣告。
 import "./globals.css";
 
-const inter = Inter({
-  subsets: ["latin"],
-  display: "swap",
-  variable: "--font-inter",
-});
+import type { Metadata, Viewport } from "next";
+import localFont from "next/font/local";
 
-const jetbrainsMono = JetBrains_Mono({
-  subsets: ["latin"],
+import { Providers } from "@/components/shell/Providers";
+import { SiteHeader } from "@/components/shell/SiteHeader";
+import { Disclaimer } from "@/components/ui/Page";
+import { THEME_COLOR, THEME_SCRIPT } from "@/lib/theme";
+
+/** 數字與拉丁字用的 Archivo（固定 88% 字寬的子集，授權見 src/fonts/OFL.txt）；中文用系統字型。 */
+const figures = localFont({
+  src: "../fonts/archivo-88.woff2",
+  weight: "400 700",
   display: "swap",
-  variable: "--font-mono-jb",
+  variable: "--font-figures",
+  adjustFontFallback: false,
 });
 
 export const metadata: Metadata = {
@@ -22,20 +23,32 @@ export const metadata: Metadata = {
     default: "長線股票模擬交易系統",
     template: "%s · 長線股票模擬交易系統",
   },
-  description:
-    "台股 ETF 長線與波段策略的模擬交易儀表板：策略績效回測（vs 買進持有）、每日決策監控、未實現／已實現損益、追蹤標的統計與個股歷史買賣點。",
+  description: "牛熊階梯策略的模擬帳本：每天買賣了什麼、為什麼、現在持有什麼，以及和買進持有相比的長期績效。",
 };
 
-export default function RootLayout({
-  children,
-}: Readonly<{ children: React.ReactNode }>) {
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: THEME_COLOR.light },
+    { media: "(prefers-color-scheme: dark)", color: THEME_COLOR.dark },
+  ],
+};
+
+export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="zh-Hant" className={`${inter.variable} ${jetbrainsMono.variable}`}>
+    // data-theme 由行內程式在 hydration 之前寫入，伺服器輸出沒有這個屬性。
+    <html lang="zh-Hant-TW" className={figures.variable} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body>
-        <AmountScaleProvider>
+        <Providers>
           <SiteHeader />
-          <main>{children}</main>
-        </AmountScaleProvider>
+          <main id="content">{children}</main>
+          <Disclaimer />
+        </Providers>
       </body>
     </html>
   );

@@ -1,0 +1,202 @@
+.skip {
+  position: absolute;
+  z-index: 40;
+  top: -100px;
+  left: var(--space-4);
+  padding: var(--space-2) var(--space-4);
+  background: var(--color-sheet);
+  color: var(--color-accent);
+}
+
+.skip:focus {
+  top: var(--space-2);
+}
+
+.band {
+  position: sticky;
+  z-index: 20;
+  top: 0;
+  background: var(--color-band);
+  color: var(--color-band-ink);
+}
+
+.band :focus-visible {
+  outline-color: var(--color-band-ink);
+}
+
+.inner {
+  display: flex;
+  align-items: stretch;
+  gap: var(--space-6);
+  max-width: calc(var(--page-width) + var(--page-gutter) * 2);
+  height: var(--header-height);
+  margin: 0 auto;
+  padding: 0 var(--page-gutter);
+}
+
+.brand {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  font-weight: var(--weight-bold);
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.tabs {
+  display: flex;
+  flex: 1;
+  align-items: flex-end;
+  gap: 2px;
+  min-width: 0;
+}
+
+/* 索引標籤：目前頁面的標籤和頁面同色，看起來接在一起 */
+.tab {
+  display: flex;
+  align-items: center;
+  height: 39px;
+  padding: 0 14px;
+  border-radius: 5px 5px 0 0;
+  color: var(--color-band-muted);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+  transition:
+    background-color 0.12s,
+    color 0.12s;
+}
+
+.tab:hover {
+  background: var(--color-band-hover);
+  color: var(--color-band-ink);
+}
+
+.tab[aria-current="page"] {
+  background: var(--color-page);
+  color: var(--color-ink);
+  font-weight: var(--weight-semibold);
+}
+
+.tab:focus-visible {
+  outline-offset: -3px;
+}
+
+.tab[aria-current="page"]:focus-visible {
+  outline-color: var(--color-accent);
+}
+
+.tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  margin-right: -8px;
+}
+
+.tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 36px;
+  height: 34px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--color-band-muted);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+  transition:
+    background-color 0.12s,
+    color 0.12s;
+}
+
+.tool:hover {
+  background: var(--color-band-hover);
+  color: var(--color-band-ink);
+}
+
+.tool[data-changed] {
+  background: var(--color-band-hover);
+  color: var(--color-band-ink);
+}
+
+/* 手機分頁列 */
+.bar {
+  display: none;
+}
+
+@media (max-width: 1099px) and (min-width: 960px) {
+  .inner {
+    gap: var(--space-4);
+  }
+
+  .tab {
+    padding: 0 10px;
+  }
+}
+
+@media (max-width: 959px) {
+  .band {
+    position: static;
+  }
+
+  .inner {
+    justify-content: space-between;
+  }
+
+  .tabs {
+    display: none;
+  }
+
+  .bar {
+    position: fixed;
+    z-index: 20;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    padding: 0 4px env(safe-area-inset-bottom);
+    background: var(--color-band);
+  }
+
+  .barItem {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    height: var(--tabbar-height);
+    color: var(--color-band-muted);
+    font-size: var(--text-2xs);
+    line-height: 1.2;
+    white-space: nowrap;
+  }
+
+  .barItem[aria-current="page"] {
+    height: calc(var(--tabbar-height) - 6px);
+    border-radius: 0 0 5px 5px;
+    background: var(--color-page);
+    color: var(--color-ink);
+    font-weight: var(--weight-semibold);
+  }
+
+  .barItem:focus-visible {
+    outline-color: var(--color-band-ink);
+    outline-offset: -3px;
+  }
+
+  .barItem[aria-current="page"]:focus-visible {
+    outline-color: var(--color-accent);
+  }
+}
+
+@media print {
+  .band,
+  .bar {
+    display: none;
+  }
+}

@@ -1,193 +1,131 @@
 "use client";
 
 import { useMemo } from "react";
-import {
-  CategoryScale,
-  Chart,
-  Filler,
-  LinearScale,
-  LineElement,
-  PointElement,
-  Tooltip,
-  type ChartData,
-  type ChartOptions,
-  type TooltipItem,
-} from "chart.js";
-import { Line } from "react-chartjs-2";
 
-import { useAmountScale } from "@/contexts/AmountScaleContext";
-import {
-  calculatePointSize,
-  costRange,
-  filterByRange,
-  type MergedHistoryPoint,
-  type TimeRange,
-} from "@/lib/chart-data";
-import { formatCurrency, formatNumber } from "@/lib/format";
+import { LineChart, type ChartReference, type ChartSeries } from "@/components/charts/LineChart";
+import { MessageState } from "@/components/ui/feedback";
+import { SideSeal } from "@/components/ui/Seal";
+import type { StockHistoryPoint } from "@/lib/api/types";
+import { formatNumber, formatShares } from "@/lib/format";
+import { rangeStart, type TimeRange } from "@/lib/ranges";
+import { movingAverage } from "@/lib/stock-stats";
+import { tradeMarkers } from "@/lib/trade-markers";
+import { ruleLabel, type Trade } from "@/lib/trades";
 
 import styles from "./StockChart.module.css";
 
-Chart.register(CategoryScale, LinearScale, PointElement, LineElement, Tooltip, Filler);
-
-const COLORS = {
-  line: "#4f9cf0",
-  buyOpen: "#ec5a44", // 未獲利了結買點（紅）
-  buyClosed: "#34c98a", // 已獲利了結買點（綠）
-  sell: "#e668d6", // 賣出點（洋紅）
-  grid: "rgba(148, 163, 184, 0.12)",
-  ticks: "#9aa3b2",
-} as const;
-
-const LEGEND = [
-  { label: "收盤價", color: COLORS.line },
-  { label: "買入點（未獲利了結）", color: COLORS.buyOpen },
-  { label: "買入點（已獲利了結）", color: COLORS.buyClosed },
-  { label: "賣出點", color: COLORS.sell },
-] as const;
+const HEIGHT = 380;
+/** 最高價超過最低價這麼多倍時改用對數座標，否則早期的漲跌會被壓成一條平線。 */
+const LOG_RATIO = 5;
+const format = (value: number) => formatNumber(value);
+const formatTick = (value: number) => formatNumber(value, Number.isInteger(value) ? 0 : 1);
 
 interface StockChartProps {
-  points: readonly MergedHistoryPoint[];
-  range: TimeRange;
   stockId: string;
+  /** 全部收盤價（均線要用範圍以前的資料）。 */
+  points: readonly StockHistoryPoint[];
+  range: TimeRange;
+  trades: readonly Trade[];
+  openDates: ReadonlySet<string>;
+  /** 牛熊均線的天數；查不到策略設定時不畫。 */
+  maWindow: number | null;
+  /** 停利線；沒有持股時不畫。 */
+  stop?: number;
 }
 
-/**
- * 所有 dataset 都「依索引對齊 labels」：折線是價格陣列，
- * 標記點是「該日有交易→價格，否則 null」的陣列 + 對應半徑陣列。
- * 這是 chart.js 在 category 軸上疊加標記最穩定的做法（避免 {x,y} 物件與
- * 數字陣列混用造成的類別錯位）。tooltip 的金額用 dataIndex 從成本陣列查。
- */
-export function StockChart({ points, range, stockId }: StockChartProps) {
-  const { scale } = useAmountScale();
-  const { data, options } = useMemo(() => {
-    const filtered = filterByRange(points, range);
-    const cr = costRange(filtered);
+/** 收盤價走勢：疊上牛熊均線、停利線與買賣點；移到有買賣的那天會列出成交內容。 */
+export function StockChart({ stockId, points, range, trades, openDates, maWindow, stop }: StockChartProps) {
+  const chart = useMemo(() => {
+    const start = points.length > 0 ? rangeStart(points[points.length - 1].date, range) : "";
+    const first = Math.max(0, points.findIndex((point) => point.date >= start));
+    const shown = points.slice(first);
+    const dates = shown.map((point) => point.date);
+    const series: ChartSeries[] = [{ key: "close", label: "收盤", color: "var(--color-ink)", values: shown.map((point) => point.price) }];
+    if (maWindow) {
+      const average = movingAverage(points, maWindow).slice(first);
+      if (average.some((value) => value !== null)) {
+        series.push({ key: "ma", label: `${maWindow} 日均線`, color: "var(--chart-benchmark)", values: average, minor: true });
+      }
+    }
+    const prices = shown.map((point) => point.price).filter((price) => price > 0);
+    const log = Math.max(...prices) / Math.min(...prices) > LOG_RATIO;
+    return { dates, series, log, markers: tradeMarkers(dates, trades, openDates) };
+  }, [points, range, trades, openDates, maWindow]);
 
-    const markerSeries = (selector: (p: MergedHistoryPoint) => number) => {
-      const value = filtered.map(selector);
-      return {
-        data: filtered.map((p, i) => (value[i] > 0 ? p.price : null)),
-        radius: value.map((v) => (v > 0 ? calculatePointSize(v, cr.min, cr.max) : 0)),
-        cost: value,
-      };
-    };
+  const references = useMemo<ChartReference[]>(() => (stop === undefined ? [] : [{ key: "stop", label: "停利線", value: stop }]), [stop]);
 
-    const sell = markerSeries((p) => p.realizedRevenue);
-    const buyClosed = markerSeries((p) => p.realizedInvestmentCost);
-    const buyOpen = markerSeries((p) => p.unrealizedInvestmentCost);
+  const tradesByDate = useMemo(() => {
+    const map = new Map<string, Trade[]>();
+    for (const trade of trades) map.set(trade.date, [...(map.get(trade.date) ?? []), trade]);
+    return map;
+  }, [trades]);
 
-    // datasetIndex → 該標記系列的金額陣列（line 為 0，無金額）。
-    const costByDataset: (number[] | null)[] = [null, sell.cost, buyClosed.cost, buyOpen.cost];
-
-    const chartData: ChartData<"line"> = {
-      labels: filtered.map((p) => p.date),
-      datasets: [
-        {
-          label: `${stockId} 收盤價`,
-          data: filtered.map((p) => p.price),
-          borderColor: COLORS.line,
-          borderWidth: 2,
-          pointRadius: 0,
-          pointHoverRadius: 4,
-          tension: 0.15,
-          fill: false,
-          order: 3,
-        },
-        {
-          label: "歷史賣出點",
-          data: sell.data,
-          showLine: false,
-          pointRadius: sell.radius,
-          pointHoverRadius: sell.radius.map((r) => r + 2),
-          pointBackgroundColor: COLORS.sell,
-          pointBorderColor: "rgba(255,255,255,0.45)",
-          pointBorderWidth: 1,
-          order: 0,
-        },
-        {
-          label: "歷史買入點（已獲利了結）",
-          data: buyClosed.data,
-          showLine: false,
-          pointRadius: buyClosed.radius,
-          pointHoverRadius: buyClosed.radius.map((r) => r + 2),
-          pointBackgroundColor: COLORS.buyClosed,
-          pointBorderColor: "rgba(255,255,255,0.45)",
-          pointBorderWidth: 1,
-          order: 1,
-        },
-        {
-          label: "歷史買入點（未獲利了結）",
-          data: buyOpen.data,
-          showLine: false,
-          pointRadius: buyOpen.radius,
-          pointHoverRadius: buyOpen.radius.map((r) => r + 2),
-          pointBackgroundColor: COLORS.buyOpen,
-          pointBorderColor: "rgba(255,255,255,0.45)",
-          pointBorderWidth: 1,
-          order: 2,
-        },
-      ],
-    };
-
-    const chartOptions: ChartOptions<"line"> = {
-      responsive: true,
-      maintainAspectRatio: false,
-      // 關閉進場動畫：切換時間範圍時資料量會大幅變動，動畫過程的中間狀態
-      // 會誤導判讀（看起來像斷崖），且讓 E2E 截圖不穩定。
-      animation: false,
-      interaction: { mode: "nearest", intersect: true },
-      plugins: {
-        legend: { display: false },
-        tooltip: {
-          callbacks: {
-            label: (ctx: TooltipItem<"line">) => {
-              if (ctx.datasetIndex === 0) {
-                return `收盤價：${formatNumber(ctx.parsed.y)}`;
-              }
-              const cost = costByDataset[ctx.datasetIndex]?.[ctx.dataIndex];
-              return `${ctx.dataset.label}：${formatCurrency(cost, scale)}`;
-            },
-          },
-        },
-      },
-      scales: {
-        x: {
-          type: "category",
-          grid: { color: COLORS.grid },
-          ticks: {
-            color: COLORS.ticks,
-            maxTicksLimit: 8,
-            autoSkip: true,
-            maxRotation: 0,
-          },
-        },
-        y: {
-          grid: { color: COLORS.grid },
-          ticks: { color: COLORS.ticks },
-        },
-      },
-    };
-
-    return { data: chartData, options: chartOptions };
-  }, [points, range, scale, stockId]);
+  if (chart.dates.length < 2) {
+    return <MessageState title="此區間資料不足" description="這段期間沒有足夠的收盤價，請選長一點的時間範圍。" />;
+  }
 
   return (
-    <div>
-      <div className={styles.chartBox}>
-        <Line data={data} options={options} />
-      </div>
-      <ul className={styles.legend}>
-        {LEGEND.map((item) => (
-          <li key={item.label} className={styles.legendItem}>
-            <span
-              className={styles.swatch}
-              style={{ background: item.color }}
-              aria-hidden="true"
-            />
-            {item.label}
-          </li>
-        ))}
+    <>
+      <LineChart
+        label={`${stockId} 收盤價走勢`}
+        dates={chart.dates}
+        series={chart.series}
+        height={HEIGHT}
+        kind={chart.log ? "log" : "linear"}
+        format={format}
+        formatTick={formatTick}
+        formatEnd={format}
+        references={references}
+        markers={chart.markers}
+        detail={(index) => {
+          const today = tradesByDate.get(chart.dates[index]);
+          return today ? <TradeNotes trades={today} /> : null;
+        }}
+      />
+      <ul className={styles.key}>
+        <li>
+          <Triangle side="buy" />
+          買進（還持有）
+        </li>
+        <li>
+          <Triangle side="buy" hollow />
+          買進（已賣掉）
+        </li>
+        <li>
+          <Triangle side="sell" />
+          賣出
+        </li>
+        {maWindow ? <li className={styles.note}>灰線是分辨多空的 {maWindow} 日均線</li> : null}
+        <li className={styles.note}>三角形越大，金額越大</li>
+        {chart.log ? <li className={styles.note}>座標用對數刻度：漲跌幅度相同，高度就相同</li> : null}
       </ul>
-    </div>
+    </>
+  );
+}
+
+/** 提示框裡的成交內容。 */
+function TradeNotes({ trades }: { trades: readonly Trade[] }) {
+  return (
+    <ul className={styles.notes}>
+      {trades.map((trade) => (
+        <li key={trade.side}>
+          <SideSeal side={trade.side} />
+          <span>
+            <b className="num">
+              {formatShares(trade.shares)} 股 × {formatNumber(trade.price)}
+            </b>
+            <span>{ruleLabel(trade.rule, trade.side)}</span>
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Triangle({ side, hollow }: { side: "buy" | "sell"; hollow?: boolean }) {
+  return (
+    <svg className={styles.triangle} data-side={side} data-hollow={hollow || undefined} width="13" height="12" viewBox="0 0 13 12" aria-hidden="true">
+      <path d={side === "buy" ? "M6.5 1.5 12 11H1Z" : "M6.5 10.5 1 1h11Z"} />
+    </svg>
   );
 }

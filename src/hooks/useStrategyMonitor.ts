@@ -16,12 +16,13 @@ import type {
 } from "@/lib/api/strategy-types";
 import { isReplaying, RECENT_DECISIONS_LIMIT } from "@/lib/strategy-history";
 
+import { LIVE_INTERVAL } from "./swr-options";
+
 /** 取得策略定義（虛擬碼、參數表、名詞）；內容只隨後端設定改變，回到分頁時重新確認即可。 */
 export function useStrategyDefinition() {
   const { data, error, isLoading, isValidating, mutate } = useSWR<StrategyDefinition>(
     ENDPOINTS.strategyDefinition,
     () => getStrategyDefinition(),
-    { revalidateOnFocus: true, shouldRetryOnError: false },
   );
   return { definition: data, error, isLoading, isValidating, refresh: () => mutate() };
 }
@@ -36,8 +37,7 @@ export function useStrategyMonitor(date = "") {
     () => getStrategyMonitor(date),
     {
       revalidateOnFocus: !date,
-      refreshInterval: date ? 0 : 60_000,
-      shouldRetryOnError: false,
+      refreshInterval: date ? 0 : LIVE_INTERVAL,
       keepPreviousData: false,
     },
   );
@@ -52,11 +52,7 @@ export function useStrategyMonitorHistory() {
   const { data, error, isLoading, isValidating, mutate } = useSWR<StrategyMonitorHistory>(
     [ENDPOINTS.strategyMonitorHistory, "recent"],
     () => getStrategyMonitorHistory({ limit: RECENT_DECISIONS_LIMIT }),
-    {
-      revalidateOnFocus: true,
-      refreshInterval: (history) => (isReplaying(history) ? 10_000 : 60_000),
-      shouldRetryOnError: false,
-    },
+    { refreshInterval: (history) => (isReplaying(history) ? 10_000 : LIVE_INTERVAL) },
   );
   return { history: data, error, isLoading, isValidating, refresh: () => mutate() };
 }
@@ -70,7 +66,6 @@ export function useStrategyMonitorDates(signature: string) {
   const { data, error, isLoading, isValidating, mutate } = useSWR<StrategyMonitorHistory>(
     [ENDPOINTS.strategyMonitorHistory, "all"],
     () => getStrategyMonitorHistory(),
-    { revalidateOnFocus: true, shouldRetryOnError: false },
   );
 
   // 簽名第一次出現時不重抓（完整清單正在一起載入）；之後改變才重抓。

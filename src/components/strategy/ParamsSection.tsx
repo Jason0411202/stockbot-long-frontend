@@ -1,9 +1,9 @@
-import type { StrategyDefinition } from "@/lib/api/strategy-types";
+import type { StrategyDefinition, StrategyShared } from "@/lib/api/strategy-types";
 
 import styles from "./ParamsSection.module.css";
 import { StockMatrix, type MatrixRow } from "./StockMatrix";
 
-/** 參數設定：每檔一欄的參數表，下方列出兩檔共用的設定。 */
+/** 參數設定：每檔一欄的參數表。 */
 export function ParamsSection({ definition }: { definition: StrategyDefinition }) {
   const rows: MatrixRow[] = definition.params.map((param) => ({
     key: param.id,
@@ -11,23 +11,19 @@ export function ParamsSection({ definition }: { definition: StrategyDefinition }
     hint: param.note,
     cells: param.values.map((value) => ({ value })),
   }));
+  return <StockMatrix columns={definition.stocks} rows={rows} caption="各檔參數" rowHeader="參數" />;
+}
 
+/** 各檔共用的設定，不分股票。 */
+export function SharedSettings({ items }: { items: readonly StrategyShared[] }) {
   return (
-    <div className={styles.params}>
-      <StockMatrix columns={definition.stocks} rows={rows} caption="各檔參數" rowHeader="參數" />
-      {definition.shared.length > 0 ? (
-        <div className={styles.shared}>
-          <h3 className={styles.sharedTitle}>兩檔相同</h3>
-          <dl className={styles.sharedList}>
-            {definition.shared.map((item) => (
-              <div key={item.label}>
-                <dt>{item.label}</dt>
-                <dd>{item.value}</dd>
-              </div>
-            ))}
-          </dl>
+    <dl className={styles.shared}>
+      {items.map((item) => (
+        <div key={item.label}>
+          <dt>{item.label}</dt>
+          <dd>{item.value}</dd>
         </div>
-      ) : null}
-    </div>
+      ))}
+    </dl>
   );
 }

@@ -11,6 +11,7 @@ import type {
   StrategyDefinition,
   StrategyHistoryAction,
   StrategyHistoryEntry,
+  StrategyLevel,
   StrategyMonitor,
   StrategyMonitorHistory,
   StrategyMonitorStock,
@@ -18,7 +19,6 @@ import type {
   StrategyStateItem,
   StrategyStep,
 } from "../src/lib/api/strategy-types";
-import type { PerformanceSummary } from "../src/lib/api/types";
 
 /** mock 的策略版本（APP_COMMIT:設定雜湊前 12 碼）。 */
 export const STRATEGY_VERSION = "3f9a2c1:5d8e0b7a41c9";
@@ -200,6 +200,19 @@ function trailingMean(series: readonly number[], index: number, window: number):
 
 function tierOf(depth: number): number {
   return BEAR.thresholds.filter((threshold) => depth >= threshold).length;
+}
+
+/** 六階試單的金額（占資產），和策略定義的「試單金額」相同。 */
+const PROBE_SHARES = ["4.93%", "6.58%", "8.22%", "10.68%", "13.15%", "16.44%"];
+
+/** 買進說明的開頭：還要等超過一天才寫出日期。 */
+function waitUntil(today: string, until: string): string {
+  return dayDiff(today, until) <= 1 ? "" : `${until} 起，`;
+}
+
+/** 關鍵價位由高到低排列。 */
+function byPrice(levels: StrategyLevel[]): StrategyLevel[] {
+  return levels.sort((a, b) => b.price - a.price);
 }
 
 function skippedLimits(): StrategyStep[] {
@@ -390,6 +403,26 @@ function buildDays(): DayRecord[] {
       { id: "entry", label: "短均線", value: `${num(ma10)}（10 日）`, note: `空頭買價上限 ${num(ma10)}` },
     ];
 
+    // ── 決策後的關鍵價位（由高到低）──
+    const levels631 = byPrice([
+      { id: "high", label: "近一年最高收盤", price: BULL.high, note: "跌深從這裡起算" },
+      { id: "regime", label: "45 日均線", price: ma45, note: "收盤沒站上就翻空" },
+      { id: "entry", label: "一般買進上限", price: entryLimit631, note: `${waitUntil(date, addDays(lastBuy631, BULL.interval))}開盤低於這裡就買` },
+      { id: "stop", label: "停利線", price: round2(BULL.peak * (1 - BULL.stopWidth)), note: "開盤跌到這裡就整檔賣出" },
+    ]);
+    const cooling = stopped ? waitUntil(date, addDays(date, 11)) : "";
+    const levels830 = byPrice([
+      { id: "high", label: "近一年最高收盤", price: BEAR.high, note: "跌深從這裡起算" },
+      { id: "regime", label: "240 日均線", price: BEAR.ma240, note: "收盤連續 4 天站上就翻多" },
+      ...(blocked ? [] : [{ id: "entry", label: "一般買進上限", price: ma10, note: `${waitUntil(date, addDays(BEAR.lastReg, BEAR.interval))}開盤低於這裡就買` }]),
+      ...(s830 > 0 ? [{ id: "stop", label: "停利線", price: stopLine830, note: "開盤跌到這裡就整檔賣出" }] : []),
+      ...BEAR.thresholds.flatMap((threshold, index) =>
+        index < tier830
+          ? []
+          : [{ id: `tier${index + 1}`, label: `第 ${index + 1} 階試單`, price: round2(BEAR.high * (1 - threshold)), note: `${cooling}開盤跌到這裡就買資產的 ${PROBE_SHARES[index]}` }],
+      ),
+    ]);
+
     // ── 組合成快照與清單摘要 ──
     const buyAmount = (order631?.amount ?? 0) + (order830?.side === "buy" ? order830.amount : 0);
     const sellAmount = order830?.side === "sell" ? order830.amount : 0;
@@ -400,8 +433,8 @@ function buildDays(): DayRecord[] {
       holding_value_after: round2(equity - round2(cashBefore - buyAmount + sellAmount)),
     };
     const stocks: StrategyMonitorStock[] = [
-      { stock_id: "00631L", status: "evaluated", decision_price: o631, bull: true, headline: headline631, order: order631, path: steps631, state: state631 },
-      { stock_id: "00830", status: "evaluated", decision_price: o830, bull: false, headline: headline830, order: order830, path: steps830, state: state830 },
+      { stock_id: "00631L", status: "evaluated", decision_price: o631, bull: true, headline: headline631, order: order631, path: steps631, state: state631, levels: levels631 },
+      { stock_id: "00830", status: "evaluated", decision_price: o830, bull: false, headline: headline830, order: order830, path: steps830, state: state830, levels: levels830 },
     ];
     const catchup = date < CATCHUP_BEFORE;
     days.push({
@@ -528,25 +561,8 @@ export function makeUnavailableStockMonitor(): StrategyMonitor {
   stock.order = null;
   stock.path = [];
   stock.state = [];
+  stock.levels = [];
   snapshot.account.cash_after = snapshot.account.cash_before;
   snapshot.account.holding_value_after = round2(snapshot.account.equity - snapshot.account.cash_after);
   return snapshot;
 }
-
-/** 全域金額倍率設定視窗會讀取這個既有端點。 */
-export const performanceSummaryFixture: PerformanceSummary = {
-  initial_cash: 100000,
-  monthly_contribution: 0,
-  total_contributed: 0,
-  total_invested: 100000,
-  current_cash: 462080.3,
-  holding_value: 598461.2,
-  total_equity: 1060541.5,
-  holding_ratio: 56.43,
-  cash_ratio: 43.57,
-  realized_pnl: 0,
-  unrealized_pnl: 960541.5,
-  total_pnl: 960541.5,
-  total_return_rate: 960.54,
-  backtest: null,
-};

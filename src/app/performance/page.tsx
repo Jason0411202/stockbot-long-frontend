@@ -1,20 +1,12 @@
-import { PageShell } from "@/components/ui";
-import { HistoricalPerformance } from "@/components/performance/HistoricalPerformance";
+import type { Metadata } from "next";
 
-export const metadata = {
-  title: "歷史策略績效",
-  description:
-    "以時間軸折線圖呈現策略隨時間的權益走勢：模擬帳本歷史帳本每日權益，與全期回測（策略 vs 買進持有）權益曲線。",
+import { Performance } from "@/components/performance/Performance";
+
+export const metadata: Metadata = {
+  title: "策略績效",
+  description: "策略和買進持有的長期對照：本金倍數、年化報酬、最大跌幅、逐年報酬，以及可以自選指標的走勢圖。",
 };
 
 export default function PerformancePage() {
-  return (
-    <PageShell
-      eyebrow="History"
-      title="歷史策略績效"
-      description="不只看當下——用時間軸看這套策略隨時間的權益走勢：模擬帳本每日歷史帳本，與全期回測對照。"
-    >
-      <HistoricalPerformance />
-    </PageShell>
-  );
+  return <Performance />;
 }

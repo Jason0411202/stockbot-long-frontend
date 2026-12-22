@@ -1,0 +1,66 @@
+.totals {
+  padding: 0;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-2);
+}
+
+.head a {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+}
+
+.head a:hover {
+  color: var(--color-accent);
+}
+
+.head a span {
+  margin-left: 8px;
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
+}
+
+.facts > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 9px 0;
+  border-top: 1px solid var(--color-line);
+}
+
+.facts > div:first-child {
+  border-top: 0;
+}
+
+.facts > div:last-child {
+  padding-bottom: 0;
+}
+
+.facts dt {
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+}
+
+.facts dd {
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  text-align: right;
+}
+
+.facts small {
+  margin-left: 8px;
+  color: var(--color-subtle);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+}
+
+.facts [data-trend] small {
+  color: inherit;
+}

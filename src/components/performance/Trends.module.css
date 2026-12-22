@@ -1,0 +1,39 @@
+.toolbar {
+  padding: 0;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+  padding: var(--space-3) var(--cell-pad);
+}
+
+.controls h2 {
+  margin-right: var(--space-2);
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+}
+
+.controls > button {
+  margin-left: auto;
+}
+
+.axis {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-muted);
+  font-size: var(--text-xs);
+}
+
+.tableCell {
+  padding: 0;
+}
+
+@media (max-width: 599px) {
+  .controls h2 {
+    width: 100%;
+  }
+}
