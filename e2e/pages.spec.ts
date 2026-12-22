@@ -130,7 +130,7 @@ test("已實現損益：篩選股票、切換單位，點柱子展開那一次�
   const lots = page.getByRole("table", { name: "2026-11-20 賣出 00830 的買進批次" });
   await expect(lots).toBeInViewport();
   await expect(lots.locator("tbody tr")).toHaveCount(2);
-  const toggle = page.getByRole("button", { name: "2026-11-20 00830 的買進批次" });
+  const toggle = page.getByRole("button", { name: "2 批：2026-11-20 賣出 00830 的買進批次" });
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
   await toggle.click();
   await expect(lots).toHaveCount(0);

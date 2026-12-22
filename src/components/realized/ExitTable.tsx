@@ -111,7 +111,7 @@ export function ExitTable({ exits, openId, onToggle, ruleOf }: ExitTableProps) {
                     className={styles.toggle}
                     aria-expanded={open}
                     aria-controls={open ? lotsId : undefined}
-                    aria-label={`${exit.date} ${exit.stockId} 的買進批次`}
+                    aria-label={`${exit.lots.length} 批：${exit.date} 賣出 ${exit.stockId} 的買進批次`}
                     onClick={() => onToggle(exit.id)}
                   >
                     {exit.lots.length} 批
