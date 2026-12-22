@@ -18,7 +18,6 @@ import {
   dateSelect,
   fixToday,
   horizontalOverflow,
-  recentDay,
   rule,
   shot,
   twd,
@@ -181,7 +180,7 @@ test("後端真實輸出：頁面完整渲染，沒有不相容或錯誤狀態",
   await expect(rows.first()).toHaveAttribute("aria-current", "date");
   await expect(rows.first().locator('[data-kind="buy"]')).toHaveText("00830 空頭買進 250 股");
   await expect(rows.first()).not.toContainText("00631L 不動作");
-  await expect(recentDay(page, "2026-11-17")).toContainText("11/17回放");
+  await expect(page.locator("#recent li")).toHaveText([/^11\/18/, "以下由歷史行情回放補算", /^11\/17/, /^11\/16/]);
   await expect(rows.nth(1).locator('[data-kind="sell"]')).toHaveText("00631L 空頭停利賣出 2,861 股");
   await expect(rows.nth(1).locator('[data-kind="buy"]')).toHaveText("00830 空頭試單第 3 階 1,241 股");
 

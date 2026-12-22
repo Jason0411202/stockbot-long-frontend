@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/Button";
 import { MessageState, Skeleton } from "@/components/ui/feedback";
@@ -62,22 +62,27 @@ export function RecentDecisions({ history, error, loading, shownDate, onSelect, 
     <>
       <div className={styles.scroll}>
         <ul>
-          {rows.map((entry) => (
-            <li key={entry.decision_date}>
-              <button
-                type="button"
-                className={styles.row}
-                aria-current={entry.decision_date === shownDate ? "date" : undefined}
-                onClick={() => onSelect(entry.decision_date)}
-              >
-                <span className={`${styles.date} num`}>
-                  <time dateTime={entry.decision_date}>{shortDate(entry.decision_date)}</time>
-                  {entry.execution_mode === "catchup" ? <small>回放</small> : null}
-                </span>
-                <Summary entry={entry} />
-              </button>
-            </li>
-          ))}
+          {rows.map((entry, index) => {
+            const note = sourceNote(rows, index);
+            return (
+              <Fragment key={entry.decision_date}>
+                {note ? <li className={styles.source}>{note}</li> : null}
+                <li>
+                  <button
+                    type="button"
+                    className={styles.row}
+                    aria-current={entry.decision_date === shownDate ? "date" : undefined}
+                    onClick={() => onSelect(entry.decision_date)}
+                  >
+                    <time className={`${styles.date} num`} dateTime={entry.decision_date}>
+                      {shortDate(entry.decision_date)}
+                    </time>
+                    <Summary entry={entry} />
+                  </button>
+                </li>
+              </Fragment>
+            );
+          })}
         </ul>
         {rows.length === 0 ? <p className={styles.empty}>近期都沒有買賣。</p> : null}
       </div>
@@ -88,6 +93,17 @@ export function RecentDecisions({ history, error, loading, shownDate, onSelect, 
       ) : null}
     </>
   );
+}
+
+/**
+ * 回放補算的日子連成一段（換新版本時從頭重放），所以只在來源改變的地方說一次，不逐列標示；
+ * 清單開頭預設是開盤當下的決策，不必說明。
+ */
+function sourceNote(rows: readonly StrategyHistoryEntry[], index: number): string | null {
+  const replayed = rows[index].execution_mode === "catchup";
+  const before = index > 0 && rows[index - 1].execution_mode === "catchup";
+  if (replayed === before) return null;
+  return replayed ? "以下由歷史行情回放補算" : "以下是開盤當下的決策";
 }
 
 /** 一天的摘要：有買賣的日子只列成交的那幾檔，其餘照後端的文字顯示。 */
