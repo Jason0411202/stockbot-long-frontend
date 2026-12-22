@@ -1,19 +1,12 @@
-import { StrategyMonitor } from "@/components/strategy/StrategyMonitor";
-import { PageShell } from "@/components/ui";
+import type { Metadata } from "next";
 
-export const metadata = {
+import { StrategyMonitor } from "@/components/strategy/StrategyMonitor";
+
+export const metadata: Metadata = {
   title: "策略監控",
-  description: "用虛擬碼逐條檢視牛熊階梯策略每個交易日的決策：每檔的參數、目前狀態，以及買賣的原因。",
+  description: "逐條檢視牛熊階梯策略每個交易日的決策：每檔走過哪些規則、為什麼買賣，以及接下來的關鍵價位。",
 };
 
 export default function StrategyMonitorPage() {
-  return (
-    <PageShell
-      eyebrow="Strategy monitor"
-      title="策略監控"
-      description="每個交易日開盤，系統依下面的規則自動決定買賣。"
-    >
-      <StrategyMonitor />
-    </PageShell>
-  );
+  return <StrategyMonitor />;
 }

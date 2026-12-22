@@ -133,6 +133,17 @@ describe("策略監控 fixture 符合後端契約", () => {
         }
       }
 
+      // 關鍵價位由高到低、代號不重複；有持股才有停利線，已經試過的階不再列出。
+      for (const stock of snapshot.stocks) {
+        const levels = stock.levels ?? [];
+        const prices = levels.map((level) => level.price);
+        expect(prices).toEqual([...prices].sort((a, b) => b - a));
+        expect(new Set(levels.map((level) => level.id)).size).toBe(levels.length);
+        const held = !stock.state.find((item) => item.id === "holding")!.value.startsWith("0 股");
+        expect(levels.some((level) => level.id === "stop")).toBe(held);
+        expect(levels.filter((level) => level.note.includes("$"))).toEqual([]);
+      }
+
       // 兩檔的狀態 id 與順序一致，頁面才能跨股票對齊。
       const stateIds = snapshot.stocks.map((stock) => stock.state.map((item) => item.id));
       expect(stateIds[1]).toEqual(stateIds[0]);
@@ -149,6 +160,7 @@ describe("策略監控 fixture 符合後端契約", () => {
     expect(probe.stocks[1].order).toMatchObject({ side: "buy", rule: "buy.bear.probe", tag: "ladder:T1", tier: 1 });
     expect(probe.stocks[0].order).toBeNull();
     expect(probe.execution_mode).toBe("catchup");
+    expect(probe.stocks[1].levels?.map((level) => level.id)).toEqual(["high", "regime", "entry", "stop", "tier2", "tier3", "tier4", "tier5", "tier6"]);
 
     const buy = makeStrategyMonitor(BUY_DATE);
     expect(buy.stocks[0].order).toMatchObject({ side: "buy", rule: "buy.bull.regular", tag: "buy:bull" });
@@ -189,7 +201,7 @@ describe("策略監控 fixture 符合後端契約", () => {
     expect(isReplaying(empty)).toBe(true);
 
     const unavailable = makeUnavailableStockMonitor();
-    expect(unavailable.stocks[1]).toMatchObject({ status: "unavailable", decision_price: null, order: null, path: [], state: [] });
+    expect(unavailable.stocks[1]).toMatchObject({ status: "unavailable", decision_price: null, order: null, path: [], state: [], levels: [] });
     expect(unavailable.account.cash_after + unavailable.account.holding_value_after).toBeCloseTo(unavailable.account.equity, 2);
   });
 });

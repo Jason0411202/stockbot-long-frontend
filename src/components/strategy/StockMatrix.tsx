@@ -25,48 +25,47 @@ interface StockMatrixProps {
   rowHeader: string;
 }
 
-/** 以股票為欄的對照表（參數設定、目前狀態共用）；窄螢幕縮小字級與內距，仍並排對照各檔。 */
+/** 以股票為欄的對照表（參數設定、目前狀態共用）；窄螢幕仍並排對照各檔。 */
 export function StockMatrix({ columns, rows, caption, rowHeader }: StockMatrixProps) {
   return (
-    <div className={styles.wrap}>
-      <table className={styles.table}>
-        <caption className={styles.caption}>{caption}</caption>
-        <thead>
-          <tr>
-            <th scope="col">{rowHeader}</th>
-            {columns.map((column) => (
-              <th key={column} scope="col" className="num">
-                {column}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr key={row.key}>
-              <th scope="row">
-                <span className={styles.label}>{row.label}</span>
-                {row.hint ? <span className={styles.hint}>{row.hint}</span> : null}
-              </th>
-              {columns.map((column, index) => {
-                const cell = row.cells[index];
-                return (
-                  <td key={column}>
-                    {cell ? (
-                      <>
-                        <span className={styles.value}>{cell.value}</span>
-                        {cell.note ? <span className={styles.note}>{cell.note}</span> : null}
-                      </>
-                    ) : (
-                      <span className={styles.empty}>—</span>
-                    )}
-                  </td>
-                );
-              })}
-            </tr>
+    // 列標題帶有說明時（參數表），窄螢幕要給第一欄多一點寬度
+    <table className={styles.table} data-hints={rows.some((row) => row.hint) || undefined}>
+      <caption className="visually-hidden">{caption}</caption>
+      <thead>
+        <tr>
+          <th scope="col">{rowHeader}</th>
+          {columns.map((column) => (
+            <th key={column} scope="col">
+              {column}
+            </th>
           ))}
-        </tbody>
-      </table>
-    </div>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => (
+          <tr key={row.key}>
+            <th scope="row">
+              {row.label}
+              {row.hint ? <small>{row.hint}</small> : null}
+            </th>
+            {columns.map((column, index) => {
+              const cell = row.cells[index];
+              return (
+                <td key={column}>
+                  {cell ? (
+                    <>
+                      <b className="num">{cell.value}</b>
+                      {cell.note ? <small>{cell.note}</small> : null}
+                    </>
+                  ) : (
+                    "—"
+                  )}
+                </td>
+              );
+            })}
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }

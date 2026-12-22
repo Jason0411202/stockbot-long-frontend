@@ -1,47 +1,35 @@
-/* 參數設定：每檔參數表 + 兩檔共用設定的精簡清單。 */
-
-.params {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-5);
-}
-
 .shared {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-}
-
-.sharedTitle {
-  font-size: var(--text-sm);
-  font-weight: var(--weight-medium);
-  color: var(--color-text-muted);
-}
-
-.sharedList {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
-  gap: var(--space-2) var(--space-5);
-  margin: 0;
-}
-
-.sharedList > div {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: var(--space-2) 0;
-  border-bottom: 1px solid var(--color-border);
-}
-
-.sharedList dt {
-  font-size: var(--text-xs);
-  color: var(--color-text-faint);
-}
-
-.sharedList dd {
-  margin: 0;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  gap: var(--space-4) var(--space-6);
   font-size: var(--text-sm);
-  font-weight: var(--weight-medium);
-  color: var(--color-text);
+}
+
+.shared dt {
+  color: var(--color-muted);
+  font-size: var(--text-xs);
+}
+
+.shared dd {
+  font-weight: var(--weight-semibold);
   overflow-wrap: anywhere;
+}
+
+@media (max-width: 599px) {
+  .shared {
+    gap: 0;
+  }
+
+  .shared > div {
+    display: grid;
+    grid-template-columns: 40% minmax(0, 1fr);
+    align-items: baseline;
+    padding: 8px 0;
+    border-top: 1px solid var(--color-line);
+  }
+
+  .shared > div:first-child {
+    padding-top: 0;
+    border-top: 0;
+  }
 }

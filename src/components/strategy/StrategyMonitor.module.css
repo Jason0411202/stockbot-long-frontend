@@ -1,0 +1,26 @@
+/* 左右兩格同高：由決策的內容決定，清單只設下限 */
+.today,
+.recent {
+  display: flex;
+  flex-direction: column;
+}
+
+.recent {
+  min-height: 380px;
+}
+
+.glossary {
+  padding: 0;
+}
+
+.version {
+  color: var(--color-subtle);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 959px) {
+  .recent {
+    min-height: 0;
+  }
+}

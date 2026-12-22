@@ -1,0 +1,48 @@
+@layer ui {
+  .side {
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border-radius: var(--radius-sm);
+    color: var(--color-sheet);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-bold);
+    line-height: 1;
+  }
+
+  .side[data-side-seal="buy"] {
+    background: var(--color-profit);
+  }
+
+  .side[data-side-seal="sell"] {
+    background: var(--color-loss);
+  }
+
+  .regime {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    height: 22px;
+    padding: 0 7px;
+    border: 1px solid currentcolor;
+    border-radius: var(--radius-sm);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-semibold);
+    line-height: 1;
+    white-space: nowrap;
+  }
+
+  .regime[data-regime="bull"] {
+    color: var(--color-profit);
+  }
+
+  .regime[data-regime="bear"] {
+    color: var(--color-loss);
+  }
+
+  .regime[data-regime="none"] {
+    color: var(--color-subtle);
+  }
+}

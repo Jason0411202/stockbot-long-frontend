@@ -1,5 +1,5 @@
 /**
- * 策略監控的虛擬碼路徑處理：把「每檔股票走過哪幾條規則」對應到虛擬碼每一行的標記與明細，
+ * 策略監控的虛擬碼路徑處理：把「每檔股票走過哪幾條規則」對應到虛擬碼每一行的標記與依據，
  * 並決定哪些行當天沒有任何股票走到（淡化顯示）。純函式，不依賴 React。
  */
 
@@ -7,6 +7,7 @@ import type {
   StepStatus,
   StrategyLine,
   StrategyMonitorStock,
+  StrategyOrder,
   StrategyStateItem,
   StrategyStep,
 } from "@/lib/api/strategy-types";
@@ -23,20 +24,22 @@ export const MARK_GLYPH: Record<Mark, string> = { yes: "✓", no: "✗", skip: "
 /** 標記對應的讀屏文字。 */
 export const MARK_LABEL: Record<Mark, string> = { yes: "成立", no: "不成立", skip: "略過" };
 
-/** 某檔股票在某一條虛擬碼規則上的標記；fired 表示當天的委託就是由這條規則觸發。 */
+/** 某檔股票在某一條虛擬碼規則上的結果；fired 表示當天的委託就是由這條規則觸發。 */
 export interface PseudocodeMark {
   stockId: string;
   mark: Mark;
   fired: "buy" | "sell" | null;
+  /** 判斷的依據（後端寫好的說明，例如「開盤 73.55 高於停利線 67.53」）；沒有時為空字串。 */
+  detail: string;
 }
 
-/** 某檔股票在某條規則上的說明文字（只列成立或不成立的項目）。 */
-export interface PseudocodeDetail {
+/** 某檔股票因為某條規則而成交的委託。 */
+export interface PseudocodeOrder {
   stockId: string;
-  text: string;
+  order: StrategyOrder;
 }
 
-/** 虛擬碼的一行，附上要顯示的標記、明細與是否有股票走到。 */
+/** 虛擬碼的一行，附上各檔的結果與是否有股票走到。 */
 export interface PseudocodeRow {
   line: StrategyLine;
   /** 沒有 id 的行是動作文字（例如「整檔賣出。」）。 */
@@ -44,8 +47,10 @@ export interface PseudocodeRow {
   reached: boolean;
   /** 可見股票的委託是由這條規則（動作行則為其上一層規則）觸發時的買賣方向。 */
   fired: "buy" | "sell" | null;
+  /** 各檔的結果；標題行、動作行與沒有股票資料時為空。 */
   marks: PseudocodeMark[];
-  details: PseudocodeDetail[];
+  /** 動作行才有：上一層規則成立而實際成交的委託。 */
+  orders: PseudocodeOrder[];
 }
 
 /** 取出某檔股票在某條規則上的路徑項目；沒走到時回傳 undefined。 */
@@ -67,7 +72,7 @@ function parentIndex(lines: readonly StrategyLine[], index: number): number {
 }
 
 /**
- * 依篩選器挑出可見股票，替虛擬碼每一行算出標記、明細與「是否有股票走到」。
+ * 依篩選器挑出可見股票，替虛擬碼每一行算出各檔的標記、依據、成交委託與「是否有股票走到」。
  * - 有 id 的規則行：至少一檔可見股票評估過（成立或不成立）才算走到；標題行則看其底下是否有規則被走到。
  * - 沒有 id 的動作行：其上一層規則至少一檔可見股票成立才算走到。
  * - 沒有任何可見股票（尚無快照）時所有行都視為走到，不淡化也沒有標記。
@@ -115,18 +120,22 @@ export function buildPseudocodeRows(
       reached: visible.length === 0 ? true : reachedAt(index),
       fired: ruleId === "" ? null : (visible.map((stock) => firedBy(stock, ruleId)).find(Boolean) ?? null),
       marks: showMarks
-        ? visible.map((stock) => ({
-            stockId: stock.stock_id,
-            mark: markOf(findStep(stock, line.id)),
-            fired: firedBy(stock, line.id),
-          }))
-        : [],
-      details: action
-        ? []
-        : visible.flatMap((stock) => {
+        ? visible.map((stock) => {
             const step = findStep(stock, line.id);
-            return markOf(step) !== "skip" && step?.detail ? [{ stockId: stock.stock_id, text: step.detail }] : [];
-          }),
+            return {
+              stockId: stock.stock_id,
+              mark: markOf(step),
+              fired: firedBy(stock, line.id),
+              detail: step?.detail ?? "",
+            };
+          })
+        : [],
+      orders:
+        action && ruleId !== ""
+          ? visible.flatMap((stock) =>
+              stock.order && firedBy(stock, ruleId) ? [{ stockId: stock.stock_id, order: stock.order }] : [],
+            )
+          : [],
     };
   });
 }

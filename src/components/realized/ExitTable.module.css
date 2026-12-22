@@ -1,0 +1,180 @@
+.row:hover,
+.row[data-open] {
+  background: var(--color-wash);
+}
+
+.stock {
+  font-weight: var(--weight-semibold);
+}
+
+.stock:hover {
+  color: var(--color-accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.toggleCell {
+  padding-block: 0;
+  text-align: right;
+}
+
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  margin-right: -8px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--color-accent);
+  font-size: var(--text-xs);
+}
+
+.toggle:hover {
+  background: var(--color-wash-strong);
+}
+
+.toggle svg {
+  transition: transform 0.12s;
+}
+
+.toggle[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+/* 展開的批次：縮排並用左側的線和上一列連在一起 */
+.lots > td {
+  padding: 0 0 var(--space-4) calc(var(--cell-pad) + var(--space-4));
+  border-top: 0;
+  background: var(--color-wash);
+}
+
+.lots table {
+  border-left: 2px solid var(--color-line-strong);
+  background: var(--color-sheet);
+}
+
+/* 欄位多，寬度不夠時先收掉可以由其他欄推得的成本與賣得。欄位一律從 .row 往下選，才不會動到展開的批次表。 */
+@media (max-width: 1199px) and (min-width: 760px) {
+  .row > [data-area="cost"],
+  .row > [data-area="revenue"],
+  .exits > thead th:nth-child(8),
+  .exits > thead th:nth-child(9) {
+    display: none;
+  }
+}
+
+/* 窄螢幕：每次賣出一塊 */
+@media (max-width: 759px) {
+  .exits,
+  .exits > tbody {
+    display: block;
+  }
+
+  .exits > thead {
+    display: none;
+  }
+
+  .row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(92px, auto);
+    grid-template-areas:
+      "date   stock   pnl"
+      "reason days    rate"
+      "buy    sell    toggle"
+      "cost   revenue .";
+    gap: 2px var(--space-3);
+    align-items: baseline;
+    padding: 11px var(--cell-pad) 5px;
+  }
+
+  .row + .row,
+  .lots + .row {
+    border-top: 1px solid var(--color-line);
+  }
+
+  .row > * {
+    padding: 0;
+    border: 0;
+    text-align: left;
+  }
+
+  .row > [data-area="date"] {
+    grid-area: date;
+    font-weight: var(--weight-semibold);
+  }
+
+  .row > [data-area="stock"] {
+    grid-area: stock;
+  }
+
+  .row > [data-area="reason"] {
+    grid-area: reason;
+    font-size: var(--text-xs);
+  }
+
+  .row > [data-area="days"] {
+    grid-area: days;
+    font-size: var(--text-xs);
+  }
+
+  .row > [data-area="buy"] {
+    grid-area: buy;
+  }
+
+  .row > [data-area="sell"] {
+    grid-area: sell;
+  }
+
+  /* 展開後才補上成本與賣得，讓清單一眼能看到更多次 */
+  .row > [data-area="shares"],
+  .row:not([data-open]) > [data-area="cost"],
+  .row:not([data-open]) > [data-area="revenue"] {
+    display: none;
+  }
+
+  .row > [data-area="cost"] {
+    grid-area: cost;
+  }
+
+  .row > [data-area="revenue"] {
+    grid-area: revenue;
+  }
+
+  .row > [data-area="pnl"] {
+    grid-area: pnl;
+    text-align: right;
+  }
+
+  .row > [data-area="rate"] {
+    grid-area: rate;
+    font-size: var(--text-xs);
+    text-align: right;
+  }
+
+  .row > [data-area="toggle"] {
+    grid-area: toggle;
+    text-align: right;
+  }
+
+  .row > [data-label] {
+    color: var(--color-muted);
+    font-size: var(--text-xs);
+  }
+
+  .row > [data-label]::before {
+    content: attr(data-label) " ";
+    color: var(--color-subtle);
+  }
+
+  .lots,
+  .lots > td {
+    display: block;
+  }
+
+  .lots > td {
+    padding: 0 0 var(--space-3) var(--cell-pad);
+  }
+}

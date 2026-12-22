@@ -1,46 +1,17 @@
-"use client";
+import type { Metadata } from "next";
 
-import { useState } from "react";
-import { useParams } from "next/navigation";
+import { StockDetail } from "@/components/stocks/StockDetail";
 
-import { RangeSelector } from "@/components/stocks/RangeSelector";
-import { StockChart } from "@/components/stocks/StockChart";
-import { Card, PageShell, Spinner, StateView } from "@/components/ui";
-import { useStockChart } from "@/hooks/useStockChart";
-import type { TimeRange } from "@/lib/chart-data";
+interface StockPageProps {
+  params: Promise<{ stockId: string }>;
+}
 
-export default function StockDetailPage() {
-  const params = useParams<{ stockId: string | string[] }>();
-  const stockId = Array.isArray(params.stockId) ? params.stockId[0] : params.stockId;
-  const [range, setRange] = useState<TimeRange>("1m");
+export async function generateMetadata({ params }: StockPageProps): Promise<Metadata> {
+  const stockId = decodeURIComponent((await params).stockId);
+  return { title: `${stockId} 走勢與買賣點`, description: `${stockId} 的歷史收盤價、每次買賣的位置與原因，以及接下來的關鍵價位。` };
+}
 
-  const { points, error, isLoading } = useStockChart(stockId);
-
-  return (
-    <PageShell
-      eyebrow="個股歷史走勢"
-      title={<span className="num">{stockId ?? ""}</span>}
-      description="歷史收盤價，以及系統在各交易日的買入／賣出決策點（點大小反映金額）。"
-      actions={<RangeSelector value={range} onChange={setRange} />}
-    >
-      <StateView
-        isLoading={isLoading}
-        error={error}
-        data={points}
-        loading={
-          <Card>
-            <Spinner label="載入歷史資料…" />
-          </Card>
-        }
-        emptyTitle="查無此股票的歷史資料"
-        emptyDescription="請確認此股票代號在後端的追蹤清單（config.yaml track_stocks）中。"
-      >
-        {(data) => (
-          <Card accent>
-            <StockChart points={data} range={range} stockId={stockId ?? ""} />
-          </Card>
-        )}
-      </StateView>
-    </PageShell>
-  );
+export default async function StockPage({ params }: StockPageProps) {
+  const stockId = decodeURIComponent((await params).stockId);
+  return <StockDetail key={stockId} stockId={stockId} />;
 }

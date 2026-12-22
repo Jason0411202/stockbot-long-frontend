@@ -2,37 +2,39 @@
 
 import { useCallback, useState } from "react";
 
-import { Button } from "@/components/ui/Button";
-import { MessageState, TableSkeleton } from "@/components/ui/feedback";
+import { LoadError, Skeleton, StaleNotice } from "@/components/ui/feedback";
+import { Page } from "@/components/ui/Page";
+import { Cell, Sheet } from "@/components/ui/Sheet";
 import {
   useStrategyDefinition,
   useStrategyMonitor,
   useStrategyMonitorDates,
   useStrategyMonitorHistory,
 } from "@/hooks/useStrategyMonitor";
+import { useToday } from "@/hooks/useToday";
+import type { StrategyMonitor as Snapshot, StrategyMonitorHistory } from "@/lib/api/strategy-types";
+import { dayLabel } from "@/lib/dates";
+import { formatNumber } from "@/lib/format";
 import {
   formatRecordedAt,
   historySignature,
   historyTotal,
   knownLatestDate,
-  shortDate,
   statusPill,
   toSelection,
 } from "@/lib/strategy-history";
 import { classifySnapshot } from "@/lib/strategy-monitor";
-import type { StrategyMonitorHistory } from "@/lib/api/strategy-types";
 import { ALL_STOCKS } from "@/lib/strategy-path";
 
 import { Glossary } from "./Glossary";
 import { MonitorToolbar } from "./MonitorToolbar";
-import { ParamsSection } from "./ParamsSection";
+import { ParamsSection, SharedSettings } from "./ParamsSection";
 import { PseudocodeSection, StockFilter } from "./PseudocodeSection";
 import { RecentDecisions } from "./RecentDecisions";
-import { Section } from "./Section";
 import { SnapshotNotice } from "./SnapshotNotice";
 import { StateSection } from "./StateSection";
+import styles from "./StrategyMonitor.module.css";
 import { TodayContent } from "./TodaySection";
-import styles from "./strategy.module.css";
 
 /** 平滑捲動到頁內區塊；使用者偏好減少動態時直接跳過去。 */
 function scrollToSection(id: string) {
@@ -43,11 +45,13 @@ function scrollToSection(id: string) {
 }
 
 /**
- * 策略監控頁：由上而下是日期工具列、今天做了什麼、交易策略虛擬碼、參數設定、目前狀態、
- * 最近的決策與名詞解釋。策略定義、決策快照與決策日清單各自載入，任何一支失敗都不影響其他區塊；
+ * 策略監控頁：左上是選定那天的決策，右上是最近的決策（點一列就切換），
+ * 往下是逐條規則的判斷過程、目前狀態、參數設定與名詞解釋。
+ * 策略定義、決策快照與決策日清單各自載入，任何一支失敗都不影響其他區塊；
  * 決策日清單分兩個請求：輪詢只取最近的一小段與處理進度，完整清單（日期下拉用）只在有新決策日時重抓。
  */
 export function StrategyMonitor() {
+  const today = useToday();
   // 空字串＝跟隨最新決策；其餘為使用者手動選定的過去日期。
   const [selectedDate, setSelectedDate] = useState("");
   const [filter, setFilter] = useState(ALL_STOCKS);
@@ -96,101 +100,139 @@ export function StrategyMonitor() {
   const retryDefinition = () => void definitionState.refresh().catch(() => undefined);
   const backToLatest = () => selectDate("");
 
+  const lead = "每個交易日開盤，系統依下面的規則自動決定買賣。";
+
   // 後端資料版本與前端不相容：只顯示說明，不嘗試渲染其他內容。
   if (view.kind === "incompatible") {
     return (
-      <div className={styles.monitor}>
+      <Page title="策略監控" lead={lead}>
         <SnapshotNotice view={view} retrying={monitor.isValidating} onRetry={retryMonitor} onLatest={backToLatest} />
-      </div>
+      </Page>
     );
   }
 
   const stockIds = snapshot?.stocks.map((stock) => stock.stock_id) ?? definition?.stocks ?? [];
   const activeFilter = stockIds.includes(filter) ? filter : ALL_STOCKS;
+  const definitionNotice = definitionState.isLoading ? (
+    <Skeleton lines={6} label="載入策略說明" />
+  ) : (
+    <LoadError
+      title="無法載入策略說明"
+      description="策略的規則與參數暫時讀不到，系統會自動再試；也可以現在重試。"
+      busy={definitionState.isValidating}
+      onRetry={retryDefinition}
+    />
+  );
 
   return (
-    <div className={styles.monitor}>
-      <MonitorToolbar
-        entries={navEntries}
-        newestDate={newestDate}
-        pill={statusPill(status)}
-        historyError={historyError}
-        historyBusy={recentState.isValidating || datesState.isValidating}
-        onRetryHistory={retryHistory}
-        shownDate={shownDate}
-        following={selectedDate === ""}
-        onSelect={selectDate}
-      />
-
-      {monitor.error && snapshot ? (
-        <div role="alert" className={styles.banner}>
-          更新失敗，目前顯示的是上次取得的決策。
-        </div>
-      ) : null}
-
-      <Section
-        id="today"
-        title={selectedDate ? `${shortDate(selectedDate)} 做了什麼` : "今天做了什麼"}
-        meta={
-          snapshot
-            ? `${snapshot.decision_date} 開盤決策 · 指標用到 ${snapshot.indicator_date} 收盤 · 記錄於 ${formatRecordedAt(snapshot.recorded_at)}（台北）${snapshot.execution_mode === "catchup" ? " · 回放補算" : ""}`
-            : undefined
-        }
-      >
-        {view.kind === "ready" ? (
-          <TodayContent account={view.snapshot.account} stocks={view.snapshot.stocks} onInspect={inspect} />
-        ) : (
-          <SnapshotNotice view={view} retrying={monitor.isValidating} onRetry={retryMonitor} onLatest={backToLatest} />
-        )}
-      </Section>
-
-      <Section
-        id="pseudocode"
-        title="交易策略（虛擬碼）"
-        meta={definition?.name}
-        actions={stockIds.length > 1 ? <StockFilter stocks={stockIds} value={activeFilter} onChange={setFilter} /> : null}
-      >
-        {definition ? (
-          <PseudocodeSection definition={definition} stocks={snapshot?.stocks ?? []} filter={activeFilter} />
-        ) : (
-          <DefinitionNotice loading={definitionState.isLoading} onRetry={retryDefinition} />
-        )}
-      </Section>
-
-      <Section id="params" title="參數設定">
-        {definition ? (
-          <ParamsSection definition={definition} />
-        ) : (
-          <DefinitionNotice loading={definitionState.isLoading} onRetry={retryDefinition} />
-        )}
-      </Section>
-
-      {snapshot ? (
-        <Section id="state" title="目前狀態" meta="決策後的狀態">
-          <StateSection stocks={snapshot.stocks} />
-        </Section>
-      ) : null}
-
-      <Section id="recent" title="最近的決策" meta={recentMeta(recent)}>
-        <RecentDecisions
-          history={recent}
-          error={Boolean(recentState.error)}
-          loading={recentState.isLoading}
+    <Page
+      title="策略監控"
+      lead={lead}
+      aside={
+        <MonitorToolbar
+          entries={navEntries}
+          newestDate={newestDate}
+          pill={statusPill(status)}
+          historyError={historyError}
+          historyBusy={recentState.isValidating || datesState.isValidating}
+          onRetryHistory={retryHistory}
           shownDate={shownDate}
-          onSelect={selectFromList}
-          onRetry={retryHistory}
+          following={selectedDate === ""}
+          onSelect={selectDate}
         />
-      </Section>
+      }
+    >
+      {monitor.error && snapshot ? <StaleNotice>更新失敗，目前顯示的是上次取得的決策。</StaleNotice> : null}
 
-      {definition ? <Glossary entries={definition.glossary} /> : null}
+      <Sheet>
+        <Cell
+          id="today"
+          span={9}
+          title={dayTitle(shownDate, today)}
+          meta={snapshot ? snapshotMeta(snapshot) : undefined}
+          flush={view.kind === "ready"}
+          className={styles.today}
+        >
+          {view.kind === "ready" ? (
+            <TodayContent account={view.snapshot.account} stocks={view.snapshot.stocks} onInspect={inspect} />
+          ) : (
+            <SnapshotNotice view={view} retrying={monitor.isValidating} onRetry={retryMonitor} onLatest={backToLatest} />
+          )}
+        </Cell>
+
+        <Cell id="recent" span={3} title="最近的決策" meta={recentMeta(recent)} flush className={styles.recent}>
+          <RecentDecisions
+            history={recent}
+            error={Boolean(recentState.error)}
+            loading={recentState.isLoading}
+            shownDate={shownDate}
+            onSelect={selectFromList}
+            onRetry={retryHistory}
+          />
+        </Cell>
+
+        <Cell
+          id="pseudocode"
+          title="交易策略（虛擬碼）"
+          meta={definition?.name}
+          actions={stockIds.length > 1 ? <StockFilter stocks={stockIds} value={activeFilter} onChange={setFilter} /> : null}
+          flush={Boolean(definition)}
+        >
+          {definition ? (
+            <PseudocodeSection definition={definition} stocks={snapshot?.stocks ?? []} filter={activeFilter} />
+          ) : (
+            definitionNotice
+          )}
+        </Cell>
+
+        {snapshot ? (
+          <Cell id="state" span={6} title="目前狀態" meta="決策之後">
+            <StateSection stocks={snapshot.stocks} />
+          </Cell>
+        ) : null}
+
+        <Cell id="params" span={snapshot ? 6 : 12} title="參數設定">
+          {definition ? <ParamsSection definition={definition} /> : definitionNotice}
+        </Cell>
+
+        {definition && definition.shared.length > 0 ? (
+          <Cell id="shared" title="共用設定" meta="每一檔都相同">
+            <SharedSettings items={definition.shared} />
+          </Cell>
+        ) : null}
+
+        {definition && definition.glossary.length > 0 ? (
+          <Cell className={styles.glossary}>
+            <Glossary entries={definition.glossary} />
+          </Cell>
+        ) : null}
+      </Sheet>
 
       {definition ? (
-        <p className={styles.footnote}>
-          {definition.name} · 版本 {definition.strategy_version} · 僅供模擬記帳，不構成投資建議
+        <p className={styles.version} title={definition.strategy_version}>
+          {definition.name} · 版本 {shortVersion(definition.strategy_version)}
         </p>
       ) : null}
-    </div>
+    </Page>
   );
+}
+
+/** 第一格的標題；還不知道是哪一天時先不提日期。 */
+function dayTitle(date: string, today: string): string {
+  if (!date || !today) return "今天做了什麼";
+  const day = dayLabel(date, today);
+  return day === "今天" ? "今天做了什麼" : `${day} 做了什麼`;
+}
+
+/** 決策用到哪一天的資料、什麼時候記錄的。 */
+function snapshotMeta(snapshot: Snapshot): string {
+  const parts = [
+    `${snapshot.decision_date} 開盤決策`,
+    `指標用到 ${snapshot.indicator_date} 收盤`,
+    `記錄於 ${formatRecordedAt(snapshot.recorded_at)}（台北）`,
+  ];
+  if (snapshot.execution_mode === "catchup") parts.push("回放補算");
+  return parts.join(" · ");
 }
 
 /** 「最近的決策」標題旁的說明：只取了一小段時註明共有多少個決策日。 */
@@ -198,25 +240,10 @@ function recentMeta(history: StrategyMonitorHistory | undefined): string | undef
   if (!history || history.entries.length === 0) return undefined;
   const total = historyTotal(history);
   const count = history.entries.length;
-  const format = (value: number) => value.toLocaleString("zh-TW");
-  return total > count ? `最近 ${format(count)} 個決策日（共 ${format(total)}）` : `共 ${format(total)} 個決策日`;
+  return total > count ? `近 ${formatNumber(count, 0)} 天，共 ${formatNumber(total, 0)} 天` : `共 ${formatNumber(total, 0)} 天`;
 }
 
-/** 策略定義尚未可用時的區塊內容：載入中顯示骨架，失敗則提供重試。 */
-function DefinitionNotice({ loading, onRetry }: { loading: boolean; onRetry: () => void }) {
-  if (loading) {
-    return (
-      <div role="status" aria-label="載入策略說明">
-        <TableSkeleton rows={5} cols={3} />
-      </div>
-    );
-  }
-  return (
-    <MessageState
-      tone="error"
-      title="無法載入策略說明"
-      description="策略的虛擬碼與參數暫時讀不到，請稍後重試。"
-      action={<Button onClick={onRetry}>重新載入</Button>}
-    />
-  );
+/** 版本由「程式碼 commit：設定雜湊」組成；commit 取前七碼就夠辨認。 */
+function shortVersion(version: string): string {
+  return version.replace(/^([0-9a-f]{7})[0-9a-f]+/, "$1");
 }

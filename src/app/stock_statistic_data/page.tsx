@@ -1,16 +1,12 @@
-import { PageShell } from "@/components/ui";
-import { StatisticsSection } from "@/components/stocks/StatisticsSection";
+import type { Metadata } from "next";
 
-export const metadata = { title: "追蹤標的" };
+import { Watchlist } from "@/components/stocks/Watchlist";
 
-export default function StockStatisticPage() {
-  return (
-    <PageShell
-      eyebrow="Watchlist"
-      title="追蹤標的資訊"
-      description="策略追蹤中的標的與當前統計；點選任一檔可查看歷史股價與買賣點。"
-    >
-      <StatisticsSection />
-    </PageShell>
-  );
+export const metadata: Metadata = {
+  title: "追蹤標的",
+  description: "策略追蹤的股票：現在的價格、近一年的走勢與位置，以及目前有沒有持股。",
+};
+
+export default function WatchlistPage() {
+  return <Watchlist />;
 }

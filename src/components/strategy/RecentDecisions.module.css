@@ -1,110 +1,106 @@
-/* 最近的決策：每個決策日一列（日期 + 摘要），點選切換到該日。 */
-
-.recent {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
+/* 桌機版：清單的高度跟著左邊的決策，超出時在格內捲動；contain 讓清單長度不會反過來撐高整列 */
+.scroll {
+  flex: 1;
+  contain: size;
+  overflow-y: auto;
+  border-top: 1px solid var(--color-line);
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
 }
 
-.list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  overflow: hidden;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface);
-}
-
-.list > li + li {
-  border-top: 1px solid var(--color-border);
+.scroll li + li {
+  border-top: 1px solid var(--color-line);
 }
 
 .row {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-2) var(--space-4);
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0 var(--space-3);
   width: 100%;
-  padding: var(--space-3) var(--space-4);
+  padding: 10px var(--cell-pad);
   border: 0;
   background: none;
-  color: inherit;
+  font-size: var(--text-sm);
   text-align: left;
-  transition: background var(--duration-fast) var(--ease-out-expo);
 }
 
 .row:hover {
-  background: var(--color-surface-raised);
+  background: var(--color-wash);
+}
+
+.row:focus-visible {
+  outline-offset: -2px;
 }
 
 .row[aria-current="date"] {
   background: var(--color-accent-soft);
-  box-shadow: inset 2px 0 0 var(--color-accent);
+}
+
+.row[aria-current="date"]::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: var(--color-accent);
 }
 
 .date {
-  flex: none;
-  font-size: var(--text-sm);
-  color: var(--color-text-muted);
+  min-width: 38px;
+  color: var(--color-muted);
+  line-height: 22px;
+}
+
+.row[aria-current="date"] .date {
+  color: var(--color-ink);
+  font-weight: var(--weight-semibold);
+}
+
+.date small {
+  display: block;
+  color: var(--color-subtle);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-regular);
+  line-height: 1.4;
 }
 
 .summary {
-  display: flex;
-  flex: 1 1 auto;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-4);
+  display: grid;
+  gap: 4px;
   min-width: 0;
-  font-size: var(--text-sm);
 }
 
 .segment {
-  color: var(--color-text-muted);
-  overflow-wrap: anywhere;
+  display: flex;
+  gap: 8px;
+  line-height: 22px;
 }
 
-/* 有成交的片段：買進紅、賣出綠（台股慣例）。 */
-.segment[data-kind="buy"] {
-  color: var(--color-profit);
-}
-
-.segment[data-kind="sell"] {
-  color: var(--color-loss);
-}
-
-/* 全部不動作的日子（後端標示 idle）整列淡化。 */
-.summary[data-idle] .segment {
-  color: var(--color-text-faint);
-}
-
-.tag {
-  flex: none;
-  padding: 0 var(--space-2);
-  border-radius: var(--radius-pill);
-  background: var(--color-warn-soft);
-  color: var(--color-warn);
-  font-size: var(--text-xs);
+.summary[data-idle] {
+  color: var(--color-subtle);
 }
 
 .empty {
-  padding: var(--space-4);
-  text-align: center;
+  padding: var(--space-6) var(--cell-pad);
+  color: var(--color-subtle);
   font-size: var(--text-sm);
-  color: var(--color-text-faint);
 }
 
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
+.toggle {
+  flex: none;
+  width: 100%;
+  min-height: 42px;
+  border-top-color: var(--color-line);
+  border-radius: 0;
 }
 
-@media (max-width: 640px) {
-  .row {
-    flex-direction: column;
-    gap: var(--space-1);
-  }
+.notice {
+  padding: 0 var(--cell-pad) var(--cell-pad);
+}
 
-  .tag {
-    align-self: flex-start;
+@media (max-width: 959px) {
+  .scroll {
+    contain: none;
+    overflow: visible;
   }
 }

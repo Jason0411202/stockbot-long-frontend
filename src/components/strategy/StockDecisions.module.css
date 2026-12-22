@@ -1,0 +1,60 @@
+.grid {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: 1px;
+  border-top: 1px solid var(--color-line);
+  background: var(--color-line);
+}
+
+.stock {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-4) var(--cell-pad) var(--cell-pad);
+  background: var(--color-sheet);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.head a {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+}
+
+.head a:hover {
+  color: var(--color-accent);
+}
+
+.head a span {
+  margin-left: 8px;
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
+}
+
+.headline {
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+}
+
+.headline b {
+  color: var(--color-ink);
+  font-weight: var(--weight-bold);
+}
+
+.price {
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+}
+
+/* 操作貼齊底部，兩檔的階梯長度不同時仍在同一條線上 */
+.footer {
+  margin-top: auto;
+}

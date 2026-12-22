@@ -1,227 +1,237 @@
-/* 交易策略虛擬碼：縮排、每條規則右側的各檔標記、下方的說明文字，以及沒走到的規則變暗。 */
-
-.block {
-  --indent: 1.5rem;
-  padding: var(--space-5);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  background: var(--color-bg-elevated);
-}
-
 .intro {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
+  padding: 0 var(--cell-pad) var(--space-4);
+  color: var(--color-muted);
   font-size: var(--text-sm);
-  color: var(--color-text-muted);
 }
 
-.legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-4);
-  margin-top: var(--space-3);
+.table {
+  width: 100%;
+  font-size: var(--text-sm);
+  line-height: 1.55;
+}
+
+.table th,
+.table td {
+  text-align: left;
+  vertical-align: baseline;
+}
+
+/* 欄標題：捲動時留在頁首下方，隨時知道哪一欄是哪一檔 */
+.table thead th {
+  position: sticky;
+  z-index: 5;
+  top: var(--header-height);
+  padding: 9px var(--cell-pad);
+  background: var(--color-wash);
+  box-shadow:
+    inset 0 1px 0 var(--color-line),
+    inset 0 -1px 0 var(--color-line);
+  color: var(--color-muted);
   font-size: var(--text-xs);
-  color: var(--color-text-faint);
-}
-
-.legend b {
-  font-weight: var(--weight-bold);
-  color: var(--color-text-muted);
-}
-
-.legend .legendYes {
-  color: var(--color-accent);
-}
-
-.legend .legendBuy {
-  color: var(--color-profit);
-}
-
-.legend .legendSell {
-  color: var(--color-loss);
-}
-
-.lines {
-  display: flex;
-  flex-direction: column;
-  margin: var(--space-3) 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-/* ── 單行：以 --depth 縮排，並在縮排區畫出層級導引線 ── */
-.line {
-  position: relative;
-  padding: 3px 0 3px calc(var(--depth) * var(--indent));
-}
-
-.line::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: calc(var(--depth) * var(--indent));
-  background-image: repeating-linear-gradient(
-    to right,
-    transparent 0,
-    transparent 6px,
-    var(--color-border) 6px,
-    var(--color-border) 7px,
-    transparent 7px,
-    transparent var(--indent)
-  );
-  pointer-events: none;
-}
-
-.line[data-depth="0"] {
-  margin-top: var(--space-4);
-  font-weight: var(--weight-semibold);
-}
-
-.line[data-depth="0"]:first-child {
-  margin-top: 0;
-}
-
-.lineMain {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-1) var(--space-4);
-}
-
-.text {
-  flex: 1 1 240px;
-  min-width: 0;
-  line-height: 1.75;
-  overflow-wrap: anywhere;
-}
-
-/* 動作文字（例如「整檔賣出。」）以箭頭引導。 */
-.line[data-action] .text::before {
-  content: "→ ";
-  color: var(--color-text-faint);
-}
-
-/* 觸發當天委託的動作文字：買進紅、賣出綠（台股慣例）。 */
-.line[data-action][data-fired="buy"] .text {
-  color: var(--color-profit);
-  font-weight: var(--weight-semibold);
-}
-
-.line[data-action][data-fired="sell"] .text {
-  color: var(--color-loss);
-  font-weight: var(--weight-semibold);
-}
-
-.line[data-action][data-fired] .text::before {
-  color: inherit;
-}
-
-/* 滑鼠移過時淡淡標出整條規則，方便對照右側標記。 */
-@media (hover: hover) {
-  .line:hover {
-    background: var(--color-surface);
-    border-radius: var(--radius-sm);
-  }
-}
-
-/* 沒有任何（可見）股票走到的規則：文字與標記都淡化。 */
-.line[data-reached="false"] .text {
-  opacity: 0.4;
-}
-
-.line[data-reached="false"] .marks {
-  opacity: 0.5;
-}
-
-/* ── 各檔標記 ── */
-.marks {
-  display: flex;
-  flex: 0 0 auto;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: var(--space-1) var(--space-2);
-  padding-top: 2px;
-}
-
-.mark {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  padding: 0 var(--space-2);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-pill);
-  background: var(--color-surface);
-  color: var(--color-text-faint);
-  font-size: 11px;
-  line-height: 1.7;
+  font-weight: var(--weight-medium);
   white-space: nowrap;
 }
 
-.mark[data-mark="yes"] {
-  border-color: transparent;
-  background: var(--color-accent-soft);
+.table thead th span {
+  display: inline-flex;
+  vertical-align: middle;
+}
+
+.table thead th > span:first-child {
+  margin-right: 10px;
+  color: var(--color-ink);
+  font-size: var(--text-base);
+  font-weight: var(--weight-bold);
+}
+
+.table[data-columns="1"] thead th:first-child {
+  width: 52%;
+}
+
+.table[data-columns="2"] thead th:first-child {
+  width: 40%;
+}
+
+.table[data-columns="2"] thead th:not(:first-child) {
+  width: 30%;
+}
+
+.rule th,
+.rule td {
+  padding: 7px var(--cell-pad);
+}
+
+.rule th {
+  /* 縮排：每深一層往右一階 */
+  padding-left: calc(var(--cell-pad) + var(--depth) * 1.625rem);
+  font-weight: var(--weight-regular);
+}
+
+.rule td {
+  color: var(--color-muted);
+  border-left: 1px solid var(--color-line);
+}
+
+.table tbody + tbody .rule[data-heading] th {
+  border-top: 1px solid var(--color-line);
+}
+
+.rule[data-heading] th {
+  padding-top: var(--space-4);
+  font-size: var(--text-base);
+  font-weight: var(--weight-bold);
+}
+
+.table tbody:last-child .rule:last-child > * {
+  padding-bottom: var(--cell-pad);
+}
+
+/* 動作：「→ 整檔賣出。」 */
+.rule[data-action] th::before {
+  content: "→";
+  margin-right: 8px;
+  color: var(--color-subtle);
+}
+
+/* 沒有股票走到的規則 */
+.rule[data-reached="false"] th {
+  color: var(--color-subtle);
+}
+
+.rule[data-reached="true"][data-action] th {
+  font-weight: var(--weight-semibold);
+}
+
+.rule[data-fired="buy"][data-action] th {
+  color: var(--color-profit);
+}
+
+.rule[data-fired="sell"][data-action] th {
+  color: var(--color-loss);
+}
+
+/* 結果：成立用墨色，不成立用灰色，略過最淡 */
+.rule td[data-mark="yes"] {
+  color: var(--color-ink);
+}
+
+.rule td[data-mark="skip"] {
+  color: var(--color-subtle);
+}
+
+.glyph {
+  display: inline-block;
+  width: 1.5em;
+  color: var(--color-subtle);
+  font-weight: var(--weight-bold);
+}
+
+.rule td[data-mark="yes"] .glyph {
   color: var(--color-accent);
 }
 
-.mark[data-mark="no"] {
-  color: var(--color-text-muted);
-}
-
-/* 委託由這條規則觸發：買進紅、賣出綠。 */
-.mark[data-fired="buy"] {
-  border-color: transparent;
+/* 觸發當天委託的規則與動作：買進紅、賣出綠 */
+.rule td[data-fired="buy"] {
   background: var(--color-profit-soft);
   color: var(--color-profit);
 }
 
-.mark[data-fired="sell"] {
-  border-color: transparent;
+.rule td[data-fired="sell"] {
   background: var(--color-loss-soft);
   color: var(--color-loss);
 }
 
-.glyph {
-  font-weight: var(--weight-bold);
+.rule td[data-fired] .glyph {
+  color: inherit;
 }
 
-/* ── 規則下方的說明（只列成立或不成立的項目） ── */
-.details {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin: 2px 0 var(--space-1);
-  padding: 0 0 0 var(--space-3);
-  list-style: none;
-  font-size: var(--text-xs);
-  line-height: 1.7;
-  color: var(--color-text-muted);
-  overflow-wrap: anywhere;
+.order {
+  font-weight: var(--weight-semibold);
 }
 
-.detailId {
-  margin-right: var(--space-2);
-  color: var(--color-text-faint);
-}
-
-/* ── 股票篩選 ── */
-.filter {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
-@media (max-width: 640px) {
-  .block {
-    --indent: 1rem;
-    padding: var(--space-4);
+@media (min-width: 960px) {
+  /* 長的依據換行時，對齊到符號後面 */
+  .rule td[data-mark] {
+    padding-left: calc(var(--cell-pad) + 1.5em);
+    text-indent: -1.5em;
   }
 
-  .marks {
-    justify-content: flex-start;
-    flex-basis: 100%;
+  .glyph {
+    text-indent: 0;
+  }
+}
+
+/* 窄螢幕：規則一行，底下逐檔列出結果 */
+@media (max-width: 959px) {
+  .table,
+  .table tbody,
+  .rule,
+  .rule th,
+  .rule td {
+    display: block;
+  }
+
+  .table thead {
+    display: none;
+  }
+
+  .table tbody {
+    padding-bottom: var(--space-3);
+  }
+
+  .table tbody + tbody {
+    border-top: 1px solid var(--color-line);
+  }
+
+  .table tbody + tbody .rule[data-heading] th {
+    border-top: 0;
+  }
+
+  .rule {
+    padding: 6px var(--cell-pad) 6px calc(var(--cell-pad) + var(--depth) * 1.125rem);
+  }
+
+  .rule th,
+  .rule td,
+  .table tbody:last-child .rule:last-child > * {
+    padding: 0;
+  }
+
+  .rule[data-heading] th {
+    padding-top: var(--space-3);
+  }
+
+  .rule td {
+    display: grid;
+    grid-template-columns: 58px 1.25em minmax(0, 1fr);
+    margin-top: 2px;
+    border-left: 0;
+    font-size: var(--text-xs);
+  }
+
+  .rule td::before {
+    content: attr(data-stock);
+    color: var(--color-subtle);
+  }
+
+  .rule td[data-empty] {
+    display: none;
+  }
+
+  .rule td[data-fired] {
+    background: none;
+    font-weight: var(--weight-semibold);
+  }
+
+  .rule td[data-fired]::before {
+    color: inherit;
+  }
+
+  .glyph {
+    width: auto;
+  }
+
+  .order {
+    grid-column: 2 / -1;
   }
 }

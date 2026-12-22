@@ -1,0 +1,90 @@
+.wrap {
+  container-type: inline-size;
+}
+
+.ladder {
+  width: 100%;
+  font-size: var(--text-sm);
+  line-height: 1.45;
+}
+
+.ladder td {
+  padding: 6px 0;
+  border-top: 1px solid var(--color-line);
+  vertical-align: baseline;
+}
+
+.ladder tbody tr:first-child td,
+.current td,
+.current + tr td {
+  border-top-color: transparent;
+}
+
+.ladder .price {
+  width: 1%;
+  padding-left: 10px;
+  font-weight: var(--weight-semibold);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.ladder .distance {
+  width: 1%;
+  padding-inline: 12px 16px;
+  color: var(--color-subtle);
+  font-size: var(--text-xs);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.what b {
+  margin-right: 8px;
+  font-weight: var(--weight-semibold);
+}
+
+/* 價位前的小色條：紅＝到了會買、綠＝到了會賣、深色＝多空改變 */
+.what b::before {
+  content: "";
+  display: inline-block;
+  width: 3px;
+  height: 0.82em;
+  margin-right: 7px;
+  background: var(--color-line-strong);
+  vertical-align: -0.06em;
+}
+
+.ladder tr[data-effect="buy"] .what b::before {
+  background: var(--color-profit);
+}
+
+.ladder tr[data-effect="sell"] .what b::before {
+  background: var(--color-loss);
+}
+
+.ladder tr[data-effect="regime"] .what b::before {
+  background: var(--color-ink);
+}
+
+.what span {
+  color: var(--color-muted);
+}
+
+/* 放不進一行時，說明一律放到第二行，不讓最後幾個字自己掉下來 */
+@container (max-width: 400px) {
+  .ladder .distance {
+    padding-inline: 10px 12px;
+  }
+
+  .what span {
+    display: block;
+    padding-left: 10px;
+    font-size: var(--text-xs);
+  }
+}
+
+/* 現價：反白的一列，把上下價位隔開 */
+.current td {
+  background: var(--color-ink);
+  color: var(--color-inverse);
+  font-weight: var(--weight-semibold);
+}

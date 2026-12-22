@@ -1,0 +1,28 @@
+.details summary {
+  padding: var(--space-4) var(--cell-pad);
+  color: var(--color-accent);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.details summary:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.scroll {
+  max-height: 460px;
+  overflow: auto;
+  border-top: 1px solid var(--color-line);
+}
+
+.scroll thead {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  background: var(--color-wash);
+}
+
+.scroll .family {
+  text-align: right;
+}

@@ -1,112 +1,68 @@
-/* 以股票為欄的對照表：參數設定與目前狀態共用。 */
-
-.wrap {
-  overflow: hidden;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface);
-}
-
 .table {
   width: 100%;
-  border-collapse: collapse;
+  table-layout: fixed;
   font-size: var(--text-sm);
+  line-height: 1.5;
 }
 
-/* 表格說明只給讀屏使用。 */
-.caption {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
+.table th,
+.table td {
+  padding: 8px var(--space-4) 8px 0;
+  border-top: 1px solid var(--color-line);
+  text-align: left;
+  vertical-align: baseline;
+  overflow-wrap: anywhere;
+}
+
+.table th:last-child,
+.table td:last-child {
+  padding-right: 0;
 }
 
 .table thead th {
-  padding: var(--space-3) var(--space-4);
-  border-bottom: 1px solid var(--color-border-strong);
-  background: var(--color-bg-elevated);
-  color: var(--color-text-muted);
+  padding-top: 0;
+  border-top: 0;
+  color: var(--color-ink);
+  font-weight: var(--weight-bold);
+}
+
+.table thead th:first-child {
+  width: 30%;
+  color: var(--color-muted);
   font-size: var(--text-xs);
   font-weight: var(--weight-medium);
-  letter-spacing: 0.04em;
-  text-align: left;
-}
-
-.table tbody th,
-.table tbody td {
-  padding: var(--space-3) var(--space-4);
-  border-bottom: 1px solid var(--color-border);
-  vertical-align: top;
-  text-align: left;
-}
-
-.table tbody tr:last-child th,
-.table tbody tr:last-child td {
-  border-bottom: none;
 }
 
 .table tbody th {
-  width: 30%;
-  font-weight: var(--weight-normal);
+  color: var(--color-muted);
+  font-weight: var(--weight-regular);
 }
 
-.label {
-  display: block;
-  color: var(--color-text);
-  font-weight: var(--weight-medium);
-}
-
-.hint,
-.note {
-  display: block;
-  margin-top: 2px;
-  color: var(--color-text-faint);
-  font-size: var(--text-xs);
-  line-height: 1.6;
-  overflow-wrap: anywhere;
-}
-
-.value {
-  display: block;
-  color: var(--color-text);
+.table b {
   font-weight: var(--weight-semibold);
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
 }
 
-.empty {
-  color: var(--color-text-faint);
+.table small {
+  display: block;
+  color: var(--color-subtle);
+  font-size: var(--text-xs);
 }
 
-/* 窄螢幕維持並排對照：欄寬固定、字級與內距縮小，長文字在格內換行。 */
-@media (max-width: 640px) {
-  .table {
-    table-layout: fixed;
+@media (max-width: 599px) {
+  .table th,
+  .table td {
+    padding-right: 10px;
   }
 
-  .table thead th,
-  .table tbody th,
-  .table tbody td {
-    padding: var(--space-2) var(--space-2);
+  .table thead th:first-child {
+    width: 27%;
   }
 
-  .table thead th:first-child,
-  .table tbody th {
-    width: 31%;
-    padding-left: var(--space-3);
+  .table[data-hints] thead th:first-child {
+    width: 40%;
   }
 
-  .table tbody td {
-    font-size: var(--text-xs);
-  }
-
-  .value {
-    font-size: var(--text-sm);
-  }
-
-  .label {
-    font-size: var(--text-sm);
+  .table small {
+    font-size: var(--text-2xs);
   }
 }

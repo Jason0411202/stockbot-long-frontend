@@ -1,0 +1,168 @@
+.wrap {
+  min-width: 0;
+}
+
+.chart {
+  position: relative;
+  width: 100%;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: crosshair;
+}
+
+.chart svg {
+  overflow: visible;
+}
+
+.grid {
+  stroke: var(--chart-grid);
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+
+.grid[data-zero] {
+  stroke: var(--chart-axis);
+}
+
+.axis,
+.dateTick {
+  stroke: var(--chart-axis);
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+
+.tick {
+  fill: var(--color-subtle);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.line {
+  fill: none;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.reference {
+  stroke: var(--color-muted);
+  stroke-width: 1.25;
+  stroke-dasharray: 6 4;
+}
+
+.marker {
+  stroke: var(--color-sheet);
+  stroke-width: 1.5;
+  paint-order: stroke;
+}
+
+.marker[data-side="buy"] {
+  fill: var(--color-profit);
+}
+
+.marker[data-side="sell"] {
+  fill: var(--color-loss);
+}
+
+.marker[data-hollow] {
+  fill: var(--color-sheet);
+  stroke: var(--color-profit);
+  paint-order: normal;
+}
+
+.dot {
+  stroke: var(--color-sheet);
+  stroke-width: 2;
+}
+
+.leader {
+  fill: none;
+  stroke-width: 1.5;
+}
+
+.endLabel {
+  fill: var(--color-muted);
+  font-size: 13px;
+}
+
+.endValue {
+  fill: var(--color-ink);
+  font-weight: var(--weight-semibold);
+}
+
+.crosshair {
+  stroke: var(--color-ink);
+  stroke-opacity: 0.45;
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--space-4);
+  margin-bottom: var(--space-2);
+  color: var(--color-muted);
+  font-size: var(--text-xs);
+}
+
+.legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.legend b {
+  color: var(--color-ink);
+  font-weight: var(--weight-semibold);
+}
+
+.key {
+  flex: none;
+}
+
+.tooltip {
+  position: absolute;
+  z-index: 5;
+  top: 4px;
+  padding: 9px 12px 10px;
+  border-radius: var(--radius);
+  background: var(--color-sheet);
+  box-shadow: var(--shadow-pop);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  pointer-events: none;
+}
+
+.tooltipDate {
+  margin-bottom: 3px;
+  color: var(--color-muted);
+}
+
+.tooltip dl > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.tooltip dt {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--color-muted);
+  white-space: nowrap;
+}
+
+.tooltip dd {
+  color: var(--color-ink);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+}
+
+.tooltipExtra {
+  margin-top: 7px;
+  padding-top: 7px;
+  border-top: 1px solid var(--color-line);
+}

@@ -1,11 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import type { StrategyHistoryEntry, StrategyMonitor, StrategyMonitorHistory } from "../src/lib/api/strategy-types";
+import { mockBackend, respond, type Reply } from "./mock-backend";
 import {
   BUY_DATE,
   LATEST_DATE,
   PROBE_DATE,
-  hasStrategyMonitor,
   historyNotFoundBody,
   makeEmptyReplayHistory,
   makeLongStrategyMonitorHistory,
@@ -15,20 +15,20 @@ import {
   makeStrategyMonitorHistory,
   makeUnavailableStockMonitor,
   monitorUnavailableBody,
-  performanceSummaryFixture,
 } from "./strategy-fixture";
-import { card, dateSelect, horizontalOverflow, rule, shot, twd } from "./strategy-helpers";
-
-const definitionEndpoint = "**/api/get_strategy_definition";
-const historyEndpoint = /\/api\/get_strategy_monitor_history(?:\?[^#]*)?$/;
-const monitorEndpoint = /\/api\/get_strategy_monitor(?:\?[^#]*)?$/;
-const summaryEndpoint = "**/api/get_performance_summary";
-
-/** 一次 mock 回應：預設 200。 */
-interface Reply {
-  status?: number;
-  json: unknown;
-}
+import {
+  amount,
+  card,
+  currentPrice,
+  dateSelect,
+  fixToday,
+  horizontalOverflow,
+  recentDay,
+  rule,
+  shot,
+  twd,
+  verdict,
+} from "./strategy-helpers";
 
 /** 覆寫預設 mock：每支端點可用函式依請求回傳自訂回應（決策日清單會收到 limit 參數，沒帶為 null）。 */
 interface MockOptions {
@@ -43,28 +43,23 @@ interface MockRequests {
   history: Array<number | null>;
 }
 
-/** 註冊三支策略監控端點（與全域金額設定會讀的績效摘要）；回傳各端點收到的查詢參數紀錄。 */
+/** 攔截全部 API，策略監控的三支端點可以改寫；回傳快照與清單收到的查詢參數紀錄。 */
 async function mockApi(page: Page, options: MockOptions = {}): Promise<MockRequests> {
   const requests: MockRequests = { monitor: [], history: [] };
-  await page.route(definitionEndpoint, (route) =>
-    route.fulfill(options.definition?.() ?? { json: makeStrategyDefinition() }),
-  );
-  await page.route(historyEndpoint, (route) => {
-    const raw = new URL(route.request().url()).searchParams.get("limit");
-    const limit = raw ? Number(raw) : null;
-    requests.history.push(limit);
-    return route.fulfill(options.history?.(limit) ?? { json: makeStrategyMonitorHistory(limit ?? undefined) });
+  await mockBackend(page, {
+    get_strategy_definition: options.definition,
+    get_strategy_monitor_history: (url) => {
+      const raw = url.searchParams.get("limit");
+      const limit = raw ? Number(raw) : null;
+      requests.history.push(limit);
+      return options.history?.(limit) ?? respond(url);
+    },
+    get_strategy_monitor: (url) => {
+      const date = url.searchParams.get("date");
+      requests.monitor.push(date);
+      return options.monitor?.(date) ?? respond(url);
+    },
   });
-  await page.route(monitorEndpoint, async (route) => {
-    const date = new URL(route.request().url()).searchParams.get("date");
-    requests.monitor.push(date);
-    if (options.monitor) return route.fulfill(await options.monitor(date));
-    if (!date) return route.fulfill({ json: makeStrategyMonitor() });
-    return hasStrategyMonitor(date)
-      ? route.fulfill({ json: makeStrategyMonitor(date) })
-      : route.fulfill({ status: 404, json: historyNotFoundBody });
-  });
-  await page.route(summaryEndpoint, (route) => route.fulfill({ json: performanceSummaryFixture }));
   return requests;
 }
 
@@ -84,8 +79,9 @@ async function advanceUntil(page: Page, read: () => number, atLeast: number) {
     .toBeGreaterThanOrEqual(atLeast);
 }
 
-test("策略監控：標題、日期工具列、七個區塊與桌機截圖", async ({ page }, testInfo) => {
+test("策略監控：標題、日期工具列、各個區塊與桌機截圖", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1280, height: 900 });
+  await fixToday(page, LATEST_DATE);
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   const { history: historyLimits } = await mockApi(page);
@@ -107,25 +103,26 @@ test("策略監控：標題、日期工具列、七個區塊與桌機截圖", as
   expect(historyLimits).toContain(30);
   expect(historyLimits).toContain(null);
 
-  // 七個區塊的標題。
-  for (const name of ["今天做了什麼", "交易策略（虛擬碼）", "參數設定", "目前狀態", "最近的決策", "名詞解釋"]) {
+  // 各區塊的標題。
+  for (const name of ["今天做了什麼", "最近的決策", "交易策略（虛擬碼）", "目前狀態", "參數設定", "共用設定", "名詞解釋"]) {
     await expect(page.getByRole("heading", { level: 2, name })).toBeVisible();
   }
 
   // 帳戶總覽：開盤資產、現金前→後、決策後持股市值。
   const account = page.getByLabel("帳戶總覽");
-  await expect(account).toContainText(twd(1074580.25));
-  await expect(account).toContainText(`${twd(407139.8)}→${twd(456936.25)}`);
-  await expect(account).toContainText(twd(617644));
+  await expect(account).toContainText(amount(1074580.25));
+  await expect(account).toContainText(`${amount(407139.8)}→${amount(456936.25)}`);
+  await expect(account).toContainText(amount(617644));
 
-  // 兩檔決策卡：市況標籤、後端一句話（本身不含市況前綴）、委託晶片。
+  // 兩檔決策卡：名稱、市況標籤、後端一句話（本身不含市況前綴）、成交委託。
   const first = card(page, "00631L");
-  await expect(first).toContainText("🐂 多頭");
+  await expect(first).toContainText("元大台灣50正2");
+  await expect(first.getByText("多頭", { exact: true })).toBeVisible();
   await expect(first).toContainText("不動作：距上次一般買進 11 天，還沒滿 12 天。");
   await expect(first).not.toContainText("多頭 ·");
   await expect(first.locator("[data-side]")).toHaveCount(0);
   const second = card(page, "00830");
-  await expect(second).toContainText("🐻 空頭");
+  await expect(second.getByText("空頭", { exact: true })).toBeVisible();
   await expect(second).toContainText("空頭停利出場：開盤 20.35 跌破停利線 20.68");
   const sell = second.locator('[data-side="sell"]');
   await expect(sell).toContainText("賣出 2,447 股");
@@ -136,7 +133,7 @@ test("策略監控：標題、日期工具列、七個區塊與桌機截圖", as
   const stop = rule(page, "sell.stop");
   await expect(stop.getByRole("img", { name: "00631L：不成立" })).toBeVisible();
   await expect(stop.getByRole("img", { name: "00830：成立" })).toHaveAttribute("data-fired", "sell");
-  await expect(stop).toContainText("開盤 20.35 低於停利線 20.68");
+  await expect(verdict(page, "sell.stop", "00830")).toContainText("開盤 20.35 低於停利線 20.68");
 
   // 參數設定：每檔一欄，加上兩檔共用的設定。
   const params = page.getByRole("table", { name: "各檔參數" });
@@ -161,6 +158,25 @@ test("策略監控：標題、日期工具列、七個區塊與桌機截圖", as
   expect(errors).toEqual([]);
 });
 
+test("關鍵價位：由高到低排列、開盤價夾在中間，寫出距離與到了會怎樣", async ({ page }) => {
+  await mockApi(page);
+  await page.goto("/strategy_monitor");
+  const rows = (stockId: string) => page.getByRole("table", { name: `${stockId} 關鍵價位` }).locator("tbody").getByRole("row");
+
+  // 00631L 多頭：開盤還在買進上限之下、均線與停利線之上；開盤那一列沒有距離。
+  await expect(rows("00631L")).toHaveText([
+    /^120\.21\+14\.1%一般買進上限開盤低於這裡就買$/,
+    /^107\.66\+2\.1%近一年最高收盤跌深從這裡起算$/,
+    /^105\.40開盤$/,
+    /^99\.28−5\.8%45 日均線收盤沒站上就翻空$/,
+    /^88\.10−16\.4%停利線開盤跌到這裡就整檔賣出$/,
+  ]);
+  // 00830 剛停利出場：沒有停利線，六階試單只剩第二階起，而且冷卻期滿才會買。
+  await expect(rows("00830")).toHaveCount(8);
+  await expect(rows("00830").filter({ hasText: "停利線" })).toHaveCount(0);
+  await expect(rows("00830").nth(3)).toHaveText(/^19\.68−3\.3%第 2 階試單2026-12-01 起，開盤跌到這裡就買資產的 6\.58%$/);
+});
+
 test("虛擬碼：成立、不成立、略過各自標記，沒有股票走到的規則變暗", async ({ page }) => {
   await mockApi(page);
   await page.goto("/strategy_monitor");
@@ -177,11 +193,11 @@ test("虛擬碼：成立、不成立、略過各自標記，沒有股票走到�
   await expect(rule(page, "buy.bull.regular").getByRole("img", { name: "00830：略過" })).toBeVisible();
   await expect(rule(page, "buy.bull.regular").getByRole("img", { name: "00631L：不成立" })).toBeVisible();
 
-  // 說明只列成立或不成立的項目，並以股票代號開頭；略過的不列。
-  await expect(rule(page, "buy.bull.regular")).toContainText("00631L距上次一般買進 11 天 < 12 天");
-  await expect(rule(page, "sell.trim")).not.toContainText("今天沒有轉空頭");
-  await expect(rule(page, "regime.bull")).toContainText("連續 37 天收盤高於 45 日均線 99.28（需 1 天）");
-  await expect(rule(page, "regime.bull")).toContainText("昨收 22.48 低於 240 日均線 22.85");
+  // 依據寫在各檔自己的那一欄；略過的規則若後端有說明原因也會列出。
+  await expect(verdict(page, "buy.bull.regular", "00631L")).toContainText("距上次一般買進 11 天 < 12 天");
+  await expect(verdict(page, "sell.trim", "00830")).toContainText("今天已停利出場");
+  await expect(verdict(page, "regime.bull", "00631L")).toContainText("連續 37 天收盤高於 45 日均線 99.28（需 1 天）");
+  await expect(verdict(page, "regime.bull", "00830")).toContainText("昨收 22.48 低於 240 日均線 22.85");
 
   // 兩檔都沒走到的規則變暗；有人走到的（含其標題）維持明亮。
   for (const id of ["sell.stop", "regime.bull", "regime.bear", "sell", "buy", "regime", "buy.bull"]) {
@@ -191,8 +207,10 @@ test("虛擬碼：成立、不成立、略過各自標記，沒有股票走到�
     await expect(rule(page, id)).toHaveAttribute("data-reached", "false");
   }
   // 動作文字看上一層規則是否成立：整檔賣出有人成立；賣到剩上限、買進動作沒人成立。
-  const action = (text: string) => page.locator("#pseudocode li[data-action]").filter({ hasText: new RegExp(`^${text}$`) });
+  const action = (text: string) =>
+    page.locator("#pseudocode tr[data-action]").filter({ has: page.locator("th", { hasText: new RegExp(`^${text}$`) }) });
   await expect(action("整檔賣出。")).toHaveAttribute("data-reached", "true");
+  await expect(action("整檔賣出。")).toContainText("賣出 2,447 股，每股 20.35");
   await expect(action("賣到剩空頭持股上限。")).toHaveAttribute("data-reached", "false");
   await expect(action("用剩餘現金的 24% 買進。")).toHaveAttribute("data-reached", "false");
   await expect(action("今天不買。")).toHaveAttribute("data-reached", "true");
@@ -249,7 +267,7 @@ test("前一天、後一天與回到最新：依清單切換決策日，回到�
 
   await previous.click();
   await expect(select).toHaveValue("2026-11-19");
-  await expect(card(page, "00631L")).toContainText("開盤 105.30");
+  await expect(currentPrice(page, "00631L", "105.30")).toBeVisible();
   await expect(card(page, "00830")).toContainText("不動作");
   await expect(page.getByRole("button", { name: "回到最新" })).toBeVisible();
   await expect(next).toBeEnabled();
@@ -302,15 +320,15 @@ test("最近的決策：預設只列後端標示有成交的日子，可展開�
   await mockApi(page);
   await page.goto("/strategy_monitor");
   const rows = page.locator("#recent ul li button");
-  await expect(page.getByText("共 30 個決策日")).toBeVisible();
+  await expect(page.getByText("共 30 天")).toBeVisible();
 
-  // 30 天中有 5 天有成交，其餘 25 天（idle）被收起；有成交的片段依 actions 上色，沒成交的不上色。
+  // 30 天中有 5 天有成交，其餘 25 天（idle）被收起；有成交的日子只列成交的那一檔，並標上買或賣。
   await expect(rows).toHaveCount(5);
-  await expect(rows.first()).toContainText(LATEST_DATE);
-  await expect(rows.first()).toContainText("00830 空頭停利賣出 2,447 股");
+  await expect(rows.first().locator("time")).toHaveAttribute("datetime", LATEST_DATE);
+  await expect(rows.first()).toHaveText("11/20賣00830 空頭停利賣出 2,447 股");
   await expect(rows.first()).toHaveAttribute("aria-current", "date");
   await expect(rows.first().locator('[data-kind="sell"]')).toHaveText("00830 空頭停利賣出 2,447 股");
-  await expect(rows.first().locator('[data-kind="none"]')).toHaveText("00631L 不動作");
+  await expect(rows.first().locator('[data-kind="none"]')).toHaveCount(0);
   await expect(rows.nth(1).locator('[data-kind="buy"]')).toHaveText("00631L 多頭買進 1,238 股");
   const toggle = page.getByRole("button", { name: "顯示不動作的日子（25）" });
   await toggle.click();
@@ -320,15 +338,12 @@ test("最近的決策：預設只列後端標示有成交的日子，可展開�
   await expect(rows).toHaveCount(5);
 
   // 點一列：切到該日，並捲回第一個區塊（標題變成「11/09 做了什麼」）。
-  await page.locator("#recent").getByRole("button", { name: new RegExp(BUY_DATE) }).click();
+  await recentDay(page, BUY_DATE).click();
   await expect(dateSelect(page)).toHaveValue(BUY_DATE);
   await expect(card(page, "00631L")).toContainText("多頭一般買進");
   await expect(card(page, "00631L").locator('[data-side="buy"]')).toContainText("買進 1,238 股");
   await expect(page.getByRole("heading", { level: 2, name: "11/09 做了什麼" })).toBeInViewport();
-  await expect(page.locator("#recent").getByRole("button", { name: new RegExp(BUY_DATE) })).toHaveAttribute(
-    "aria-current",
-    "date",
-  );
+  await expect(recentDay(page, BUY_DATE)).toHaveAttribute("aria-current", "date");
 });
 
 test("系統回放中：標籤顯示已處理到哪天、行情到哪天", async ({ page }) => {
@@ -510,7 +525,7 @@ test("決策日很多時：輪詢只取最近 30 筆，完整清單另讀一次�
   });
   await page.goto("/strategy_monitor");
   await expect(card(page, "00830")).toBeVisible();
-  await expect(page.getByText("最近 30 個決策日（共 1,800）")).toBeVisible();
+  await expect(page.getByText("近 30 天，共 1,800 天")).toBeVisible();
   const select = dateSelect(page);
   await expect(select.locator("option")).toHaveCount(1800);
   expect(limits.filter((value) => value === 30).length).toBeGreaterThanOrEqual(1);
@@ -581,7 +596,7 @@ test("最近的決策的收合與上色只看 idle 與 actions，不解讀 summa
       idle: false,
       actions: [{ stock_id: "00830", side: "buy", rule: "buy.bear.regular" }],
     },
-    // 片段提到哪一檔有成交，就依該筆的買賣方向上色。
+    // 片段提到哪一檔有成交，就只列那一檔，並依該筆的買賣方向上色。
     {
       ...base.entries[3],
       summary: "00631L 補買；00830 不動作",
@@ -605,7 +620,7 @@ test("最近的決策的收合與上色只看 idle 與 actions，不解讀 summa
   await expect(rows.nth(1)).toContainText("兩檔都不動作");
   await expect(rows.nth(1).locator('[data-kind="buy"], [data-kind="sell"]')).toHaveCount(0);
   await expect(rows.nth(2).locator('[data-kind="buy"]')).toHaveText("00631L 補買");
-  await expect(rows.nth(2).locator('[data-kind="none"]')).toHaveText("00830 不動作");
+  await expect(rows.nth(2)).not.toContainText("00830 不動作");
 
   await page.getByRole("button", { name: /顯示不動作的日子（1）/ }).click();
   await expect(rows).toHaveCount(4);
@@ -628,14 +643,14 @@ test("載入中顯示骨架，決策回來後換成卡片", async ({ page }) => 
   });
   await page.goto("/strategy_monitor");
   try {
-    await expect(page.getByRole("status", { name: "載入決策" })).toBeVisible();
+    await expect(page.getByRole("status", { name: "載入決策", exact: true })).toBeVisible();
     await expect(page.getByRole("article")).toHaveCount(0);
     await expect(page.getByRole("table", { name: "各檔參數" })).toBeVisible();
   } finally {
     release?.();
   }
   await expect(card(page, "00830")).toBeVisible();
-  await expect(page.getByRole("status", { name: "載入決策" })).toHaveCount(0);
+  await expect(page.getByRole("status", { name: "載入決策", exact: true })).toHaveCount(0);
 });
 
 test("00830 當天沒有行情：卡片顯示無法評估，價格是破折號而不是 0", async ({ page }) => {
@@ -655,7 +670,7 @@ test("全域金額倍率只改帳戶與委託金額，不改股價、股數與�
   await mockApi(page);
   await page.goto("/strategy_monitor");
   const account = page.getByLabel("帳戶總覽");
-  await expect(account).toContainText(twd(1074580.25));
+  await expect(account).toContainText(amount(1074580.25));
 
   await page.getByRole("button", { name: /金額.*1×/ }).click();
   const settings = page.getByRole("dialog", { name: "金額縮放倍率" });
@@ -664,12 +679,12 @@ test("全域金額倍率只改帳戶與委託金額，不改股價、股數與�
   await expect(settings.getByRole("status")).toContainText("已套用 10×");
   await settings.getByRole("button", { name: "關閉設定" }).click();
 
-  await expect(account).toContainText(twd(1074580.25, 10));
-  await expect(account).toContainText(`${twd(407139.8, 10)}→${twd(456936.25, 10)}`);
+  await expect(account).toContainText(amount(1074580.25, 10));
+  await expect(account).toContainText(`${amount(407139.8, 10)}→${amount(456936.25, 10)}`);
   const sell = card(page, "00830").locator('[data-side="sell"]');
   await expect(sell).toContainText(`@ 20.35 = ${twd(49796.45, 10)}`);
   await expect(sell).toContainText("賣出 2,447 股");
-  await expect(card(page, "00631L")).toContainText("開盤 105.40");
+  await expect(currentPrice(page, "00631L", "105.40")).toBeVisible();
   await expect(page.getByRole("table", { name: "決策後各檔的目前狀態" })).toContainText("5,860 股（57.5%）");
 });
 

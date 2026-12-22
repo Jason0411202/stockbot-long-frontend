@@ -1,0 +1,121 @@
+.row {
+  display: grid;
+  grid-template-columns: 264px minmax(0, 1fr) 296px;
+  gap: var(--space-4) var(--space-10);
+  align-items: start;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.head a {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+}
+
+.head a:hover {
+  color: var(--color-accent);
+}
+
+.head a span {
+  margin-left: 8px;
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
+}
+
+.quote > header {
+  margin-bottom: var(--space-2);
+}
+
+.more {
+  margin-top: var(--space-3);
+  font-size: var(--text-xs);
+}
+
+.more a {
+  color: var(--color-accent);
+}
+
+.more a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.year {
+  min-width: 0;
+}
+
+.none {
+  color: var(--color-subtle);
+  font-size: var(--text-sm);
+}
+
+.facts > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 8px 0;
+  border-top: 1px solid var(--color-line);
+}
+
+.facts > div:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.facts dt {
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.facts dd {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  text-align: right;
+}
+
+.facts small {
+  margin-left: 8px;
+  color: var(--color-subtle);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+}
+
+@media (max-width: 1099px) {
+  .row {
+    grid-template-columns: 240px minmax(0, 1fr);
+  }
+
+  .facts {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    column-gap: var(--space-8);
+  }
+
+  .facts > div:first-child {
+    padding-top: 8px;
+    border-top: 1px solid var(--color-line);
+  }
+}
+
+@media (max-width: 759px) {
+  .row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .facts {
+    display: block;
+  }
+
+  .facts > div:last-child {
+    padding-bottom: 0;
+  }
+}

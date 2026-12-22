@@ -1,16 +1,12 @@
-import { PageShell } from "@/components/ui";
-import { UnrealizedSection } from "@/components/portfolio/UnrealizedSection";
+import type { Metadata } from "next";
 
-export const metadata = { title: "未實現損益" };
+import { Holdings } from "@/components/holdings/Holdings";
+
+export const metadata: Metadata = {
+  title: "未實現損益",
+  description: "目前持有的股票、每一筆買進的帳面損益，以及離停利線還有多遠。",
+};
 
 export default function UnrealizedPage() {
-  return (
-    <PageShell
-      eyebrow="Portfolio"
-      title="未實現損益"
-      description="目前持有中的部位，依最近可用估值價估算的帳面損益。"
-    >
-      <UnrealizedSection />
-    </PageShell>
-  );
+  return <Holdings />;
 }

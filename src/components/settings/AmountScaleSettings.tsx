@@ -1,15 +1,11 @@
 "use client";
 
-import { useEffect, useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 
+import { Button } from "@/components/ui/Button";
 import { useAmountScale } from "@/contexts/AmountScaleContext";
 import { usePerformanceSummary } from "@/hooks/usePerformance";
-import {
-  calculateAmountScale,
-  formatScale,
-  normalizeAmountScale,
-  parseCapitalInput,
-} from "@/lib/amount-scale";
+import { calculateAmountScale, formatScale, normalizeAmountScale, parseCapitalInput } from "@/lib/amount-scale";
 import { formatCurrency, toFiniteNumber } from "@/lib/format";
 
 import styles from "./AmountScaleSettings.module.css";
@@ -18,22 +14,22 @@ interface AmountScaleSettingsProps {
   onClose: () => void;
 }
 
+/** 金額倍率設定：直接輸入倍率，或輸入自己的總資金讓系統換算。以原生 dialog 呈現，焦點與 Esc 由瀏覽器處理。 */
 export function AmountScaleSettings({ onClose }: AmountScaleSettingsProps) {
   const { scale, setScale } = useAmountScale();
   const { summary, error: summaryError, isLoading } = usePerformanceSummary();
   const [manualValue, setManualValue] = useState(String(scale));
   const [capitalValue, setCapitalValue] = useState("");
   const [message, setMessage] = useState<string | null>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
   const manualId = useId();
   const capitalId = useId();
 
   useEffect(() => {
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", closeOnEscape);
-    return () => window.removeEventListener("keydown", closeOnEscape);
-  }, [onClose]);
+    const dialog = dialogRef.current;
+    if (dialog && !dialog.open) dialog.showModal();
+  }, []);
 
   const saveManualScale = (event: FormEvent) => {
     event.preventDefault();
@@ -56,7 +52,7 @@ export function AmountScaleSettings({ onClose }: AmountScaleSettingsProps) {
       return;
     }
     if (liveEquity === null || liveEquity <= 0) {
-      setMessage("目前無法取得大於 0 的模擬帳本總權益，請稍後再試或手動設定。");
+      setMessage("目前讀不到模擬帳本的總資產，請稍後再試，或直接輸入倍率。");
       return;
     }
 
@@ -67,9 +63,7 @@ export function AmountScaleSettings({ onClose }: AmountScaleSettingsProps) {
     }
 
     setManualValue(String(calculated));
-    setMessage(
-      `已依 ${formatCurrency(capital)} ÷ ${formatCurrency(liveEquity)}，套用 ${formatScale(calculated)}×。`,
-    );
+    setMessage(`已依 ${formatCurrency(capital)} ÷ ${formatCurrency(liveEquity)}，套用 ${formatScale(calculated)}×。`);
   };
 
   const resetScale = () => {
@@ -79,45 +73,39 @@ export function AmountScaleSettings({ onClose }: AmountScaleSettingsProps) {
   };
 
   return (
-    <div className={styles.backdrop} onMouseDown={onClose}>
-      <section
-        className={styles.panel}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="amount-scale-title"
-        onMouseDown={(event) => event.stopPropagation()}
-      >
+    <dialog
+      ref={dialogRef}
+      className={styles.dialog}
+      aria-labelledby={titleId}
+      onClose={onClose}
+      onMouseDown={(event) => {
+        // 點在視窗外的背景才關閉；視窗內容包在 panel 裡，不會是事件目標。
+        if (event.target === event.currentTarget) dialogRef.current?.close();
+      }}
+    >
+      <div className={styles.panel}>
         <header className={styles.head}>
-          <div>
-            <span className={styles.eyebrow}>顯示設定</span>
-            <h2 id="amount-scale-title" className={styles.title}>
-              金額縮放倍率
-            </h2>
-          </div>
-          <button className={styles.close} type="button" onClick={onClose} aria-label="關閉設定">
-            ×
+          <h2 id={titleId}>金額縮放倍率</h2>
+          <button className={styles.close} type="button" onClick={() => dialogRef.current?.close()} aria-label="關閉設定">
+            <svg width="14" height="14" viewBox="0 0 14 14" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+              <path d="M1.5 1.5l11 11M12.5 1.5l-11 11" />
+            </svg>
           </button>
         </header>
 
         <p className={styles.intro}>
-          所有資產、成本與損益金額會乘上此倍率；股價、股數、百分比與策略倍數不受影響。
-          設定只保存在這個瀏覽器的 Cookie。
+          把資產、成本、損益換算成你自己的資金規模。股價、股數、百分比和本金倍數不變。
+          <span>
+            目前 <b>{formatScale(scale)}×</b>
+          </span>
         </p>
 
-        <div className={styles.current}>
-          <span>目前倍率</span>
-          <strong className="num">{formatScale(scale)}×</strong>
-        </div>
-
         <form className={styles.form} onSubmit={saveManualScale}>
-          <label className={styles.label} htmlFor={manualId}>
-            手動設定倍率
-          </label>
-          <div className={styles.inputRow}>
-            <div className={styles.inputWrap}>
+          <label htmlFor={manualId}>手動設定倍率</label>
+          <div className={styles.row}>
+            <div className={styles.field}>
               <input
                 id={manualId}
-                className={styles.input}
                 type="number"
                 inputMode="decimal"
                 min="0"
@@ -127,26 +115,19 @@ export function AmountScaleSettings({ onClose }: AmountScaleSettingsProps) {
               />
               <span aria-hidden="true">×</span>
             </div>
-            <button className={styles.primaryButton} type="submit">
+            <Button type="submit" variant="solid">
               套用
-            </button>
+            </Button>
           </div>
         </form>
 
-        <div className={styles.divider}>
-          <span>或依財力自動換算</span>
-        </div>
-
         <form className={styles.form} onSubmit={calculateFromCapital}>
-          <label className={styles.label} htmlFor={capitalId}>
-            你目前可運用的總資金
-          </label>
-          <div className={styles.inputRow}>
-            <div className={styles.inputWrap}>
-              <span aria-hidden="true">NT$</span>
+          <label htmlFor={capitalId}>你目前可運用的總資金</label>
+          <div className={styles.row}>
+            <div className={styles.field}>
+              <span aria-hidden="true">$</span>
               <input
                 id={capitalId}
-                className={styles.input}
                 type="text"
                 inputMode="decimal"
                 placeholder="例如 2,500,000"
@@ -154,36 +135,26 @@ export function AmountScaleSettings({ onClose }: AmountScaleSettingsProps) {
                 onChange={(event) => setCapitalValue(event.target.value)}
               />
             </div>
-            <button
-              className={styles.primaryButton}
-              type="submit"
-              disabled={isLoading || Boolean(summaryError)}
-            >
+            <Button type="submit" variant="solid" disabled={isLoading || Boolean(summaryError)}>
               計算並套用
-            </button>
+            </Button>
           </div>
           <p className={styles.help}>
             {isLoading
-              ? "正在取得模擬帳本總權益…"
+              ? "正在讀取模擬帳本的總資產…"
               : summaryError
-                ? "模擬帳本總權益載入失敗，仍可使用上方手動設定。"
-                : `目前模擬帳本總權益（原始值）：${formatCurrency(summary?.total_equity)}`}
+                ? "暫時讀不到模擬帳本的總資產，仍可手動設定倍率。"
+                : `用它除以模擬帳本的總資產 ${formatCurrency(summary?.total_equity)}。總資金輸入值不會被保存。`}
           </p>
         </form>
 
-        {message ? (
-          <p className={styles.message} role="status">
-            {message}
-          </p>
-        ) : null}
-
         <footer className={styles.footer}>
-          <button className={styles.resetButton} type="button" onClick={resetScale}>
+          <p role="status">{message}</p>
+          <Button variant="quiet" size="sm" onClick={resetScale}>
             恢復 1×
-          </button>
-          <span>總資金輸入值不會被保存</span>
+          </Button>
         </footer>
-      </section>
-    </div>
+      </div>
+    </dialog>
   );
 }
