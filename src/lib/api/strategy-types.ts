@@ -75,6 +75,17 @@ export interface StrategyStateItem {
   note: string;
 }
 
+/**
+ * 一個會改變下一次決策的關鍵價位（近一年最高、牛熊均線、一般買進上限、停利線、各階試單）；
+ * note 說明開盤或收盤到了這裡會發生什麼事。清單由高到低排序，沒有可用資料時為空。
+ */
+export interface StrategyLevel {
+  id: string;
+  label: string;
+  price: number;
+  note: string;
+}
+
 /** 單一股票在某決策日的結果；headline 是成交規則的說明或「不動作：第一個決定性原因」，不含市況前綴。 */
 export interface StrategyMonitorStock {
   stock_id: string;
@@ -85,6 +96,8 @@ export interface StrategyMonitorStock {
   order: StrategyOrder | null;
   path: StrategyStep[];
   state: StrategyStateItem[];
+  /** 決策後的關鍵價位；舊版後端沒有這個欄位。 */
+  levels?: StrategyLevel[];
 }
 
 /** 決策日的帳戶總覽（開盤資產、現金前後、決策後持股市值）。 */

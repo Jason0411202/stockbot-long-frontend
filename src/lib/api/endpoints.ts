@@ -86,11 +86,15 @@ export function getPerformanceSummary(
 }
 
 /**
- * 取得統一的逐日績效時間序列（回測 + 模擬帳本同一條時間軸），供歷史頁可勾選疊圖。
+ * 取得統一的逐日績效時間序列（回測 + 模擬帳本同一條時間軸）。
+ * 全期資料點很多時後端會取樣；帶 from 只取那天之後的資料，一年左右的範圍就有逐日的細節。
+ * 舊版後端會忽略 from，呼叫端仍要自己依範圍裁切。
  * 契約見 docs/backend-request-performance-history.md。
  */
 export function getPerformanceHistory(
+  options: { from?: string } = {},
   signal?: AbortSignal,
 ): Promise<PerformanceHistoryPoint[]> {
-  return apiGet<PerformanceHistoryPoint[]>(ENDPOINTS.performanceHistory, signal);
+  const query = options.from ? `?${new URLSearchParams({ from: options.from }).toString()}` : "";
+  return apiGet<PerformanceHistoryPoint[]>(`${ENDPOINTS.performanceHistory}${query}`, signal);
 }
