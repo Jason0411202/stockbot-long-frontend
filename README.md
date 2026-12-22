@@ -1,6 +1,6 @@
 # stockbot-long-frontend
 
-[stockbot-long-backend](https://github.com/Jason0411202/stockbot-long-backend) 的前端儀表板：以 Next.js App Router + TypeScript 打造，呈現台股 ETF 長線／波段策略（牛熊階梯策略）的**策略績效**、**未實現／已實現損益**、**追蹤標的統計**、**個股歷史股價與系統買賣決策點**，以及用虛擬碼逐條檢視每天決策的**策略監控**。
+[stockbot-long-backend](https://github.com/Jason0411202/stockbot-long-backend) 的前端：以 Next.js App Router + TypeScript 打造，把台股 ETF 長線／波段策略（牛熊階梯策略）的模擬帳本攤開來看——今天買賣了什麼、為什麼、現在持有什麼、再漲跌多少會發生什麼事，以及和買進持有相比的長期績效。
 
 資料於 **runtime** 由瀏覽器直接向後端 REST API 抓取（後端 CORS 為 `*`），因此 build 不再依賴後端可連線。
 
@@ -11,8 +11,8 @@
 | 框架 | Next.js 15（App Router） |
 | 語言 | TypeScript（strict） |
 | 資料抓取 | [SWR](https://swr.vercel.app/)（client-side、stale-while-revalidate） |
-| 圖表 | chart.js 4 + react-chartjs-2 5 |
-| 樣式 | CSS Modules + design tokens（CSS 變數，無 UI 框架） |
+| 圖表 | 自製 SVG 元件（[`src/components/charts/`](src/components/charts/)，不依賴圖表套件；滑鼠、觸控與鍵盤都能逐日讀值） |
+| 樣式 | CSS Modules + design tokens（CSS 變數，無 UI 框架；淺色與深色各自配色） |
 | 測試 | Vitest（單元）、Playwright（E2E） |
 | 部署 | Vercel |
 
@@ -49,7 +49,7 @@ npm run dev
 
 ### 沒有後端時預覽（mock 後端）
 
-`scripts/mock-backend.mjs` 以 [`e2e/strategy-fixture.ts`](e2e/strategy-fixture.ts) 的契約資料（兩檔股票、30 個決策日，含停利出場與試單）提供各頁所需的 API：
+`scripts/mock-backend.mjs` 以 e2e 的假資料提供各頁所需的全部 API：[`strategy-fixture.ts`](e2e/strategy-fixture.ts) 是兩檔股票、30 個決策日的策略監控（含停利出場與試單），[`portfolio-fixture.ts`](e2e/portfolio-fixture.ts) 是同一個帳戶的持股、賣出紀錄、七年多的股價與績效。
 
 ```bash
 npm run mock:backend                                       # 啟動 mock 後端 http://localhost:8787
@@ -62,13 +62,20 @@ NEXT_PUBLIC_BACKEND_URL=http://localhost:8787 npm run dev  # 另一個終端機�
 
 | 路由 | 內容 |
 | --- | --- |
-| `/` | 總覽：hero、最新策略績效（模擬帳本現況、資產配置、策略 vs 買進持有、資金與交易統計）、功能導覽 |
-| `/unrealized_gains_losses` | 未實現損益（持倉、即時帳面損益、彙總） |
-| `/realized_gains_losses` | 已實現損益（平倉紀錄、彙總） |
-| `/stock_statistic_data` | 追蹤標的統計（連到個股圖） |
-| `/strategy_monitor` | 策略監控：虛擬碼、每檔參數、目前狀態，以及每個決策日「做了什麼、為什麼」（見下） |
-| `/performance` | 歷史策略績效：模擬帳本與全期回測的多指標疊圖 |
-| `/stocks/[stockId]` | 個股歷史收盤價折線圖 + 買入／賣出標記點 + 時間範圍切換 |
+| `/` | 總覽：一句話說現況、總資產與當日變動、資金配置、資產走勢、最近的決策與關鍵價位、和買進持有的對照、最近的買賣 |
+| `/strategy_monitor` | 策略監控：每個決策日「做了什麼、為什麼」、逐條規則的判斷、目前狀態與參數（見下） |
+| `/unrealized_gains_losses` | 未實現損益：離停利線多遠、持股合計，以及每一批買進的現況與原因 |
+| `/realized_gains_losses` | 已實現損益：賺賠次數與平均、每次賣出的柱狀圖，點柱子或展開列可看當時賣掉的批次 |
+| `/stock_statistic_data` | 追蹤標的：每檔的價格、近一年走勢與位置、上次更便宜或更貴的時間、持有狀況 |
+| `/stocks/[stockId]` | 個股：收盤價與買賣點（疊上牛熊均線與停利線）、關鍵價位、買賣紀錄 |
+| `/performance` | 策略績效：和買進持有的對照、逐年報酬，以及可自選指標、共用游標的走勢圖 |
+
+### 介面原則
+
+- **先說結論**：每一頁開頭用一兩句由資料產生的話說明現況（[`narrative.ts`](src/lib/narrative.ts)），再往下看數字與細節。
+- **關鍵價位**：像五檔報價一樣由高到低排列，現價夾在中間，直接寫出再漲或再跌多少會發生什麼事（[`PriceLadder.tsx`](src/components/strategy/PriceLadder.tsx)）。
+- **顏色只有固定的意思**：紅是賺錢、買進、多頭，綠是賠錢、賣出、空頭（台股慣例）；藍是策略，灰是買進持有；琥珀是警告與錯誤，不和漲跌混用。
+- **金額倍率**：頁首可以把資產、成本、損益換算成自己的資金規模；股價、股數、百分比與本金倍數不變。設定記在 cookie。
 
 ## 與後端對接
 
@@ -81,7 +88,7 @@ API client 集中在 [`src/lib/api/`](src/lib/api/)；型別 [`types.ts`](src/li
 | `getStockStatistics()` | `GET /api/get_stock_statistic_data` |
 | `getStockHistory(stockId)` | `GET /api/get_stock_history_data?stockId=…` |
 | `getPerformanceSummary()` | `GET /api/get_performance_summary` |
-| `getPerformanceHistory()` | `GET /api/get_performance_history` |
+| `getPerformanceHistory({ from? })` | `GET /api/get_performance_history[?from=YYYY-MM-DD]`（全期取樣；帶 `from` 只取那天之後，一年左右就是逐日資料） |
 | `getStrategyDefinition()` | `GET /api/get_strategy_definition`（策略虛擬碼、參數表、共用設定、名詞；隨後端設定產生） |
 | `getStrategyMonitor(date?)` | `GET /api/get_strategy_monitor?date=YYYY-MM-DD`（省略日期為最新決策；`schema_version` 2） |
 | `getStrategyMonitorHistory({ limit? })` | `GET /api/get_strategy_monitor_history[?limit=N]`（決策日清單由新到舊，每筆帶 `summary`、`idle`、`actions`；`total` 為全部筆數；帶 `limit` 只回最新 N 筆；另有已處理到哪天、行情到哪天） |
@@ -90,15 +97,14 @@ API client 集中在 [`src/lib/api/`](src/lib/api/)；型別 [`types.ts`](src/li
 
 ### 策略監控
 
-`/strategy_monitor` 由上而下，一頁看完「策略怎麼運作、參數是多少、系統跑到哪裡、當天決定了什麼與為什麼」：
+`/strategy_monitor` 一頁看完「當天決定了什麼與為什麼、策略怎麼運作、參數是多少、系統跑到哪裡」：
 
-1. **頁首**：決策日期（預設最新；前一天／後一天、下拉選歷史日期、回到最新），與處理進度標籤——「已處理到 X」，系統還在回放歷史時為「回放中：已處理到 X（行情到 Y）」。
-2. **今天做了什麼**：帳戶總覽（開盤資產、現金決策前→後、決策後持股市值）與每檔一張決策卡（🐂 多頭／🐻 空頭、後端組好的一句話結論、成交委託；買進紅、賣出綠，台股慣例）。
-3. **交易策略（虛擬碼）**：依縮排列出規則，每條規則右側標出各檔的 ✓ 成立／✗ 不成立／— 略過，下方以小字列出原因；觸發委託的規則上色，當天沒有任何股票走到的規則變暗；可用股票篩選只看單一檔。
-4. **參數設定**：每檔一欄的參數表，加上兩檔共用的設定。
-5. **目前狀態**：決策後各檔的持股、停利線、冷卻等，同一項目跨股票對齊成一列。
-6. **最近的決策**：最近 30 個決策日各一行摘要，預設收起後端標示 `idle`（全部不動作）的日子，點一列切到該日；有成交的片段依 `actions` 的買賣方向上色（買進紅、賣出綠），`summary` 只當顯示文字。
-7. **名詞解釋**：預設收合。
+1. **頁首**：決策日期（預設最新；前一天／後一天、下拉選歷史日期、回到最新），與處理進度——「已處理到 X」，系統還在回放歷史時為「回放中：已處理到 X（行情到 Y）」。
+2. **今天做了什麼**：帳戶總覽（開盤資產、現金決策前→後、決策後持股市值），以及每檔的多空、後端組好的一句話結論、成交委託與關鍵價位。
+3. **最近的決策**：最近 30 個決策日各一行摘要，預設收起後端標示 `idle`（全部不動作）的日子，點一列切到該日；有買賣的日子只列成交的那幾檔，買賣章依 `actions`，`summary` 只當顯示文字。
+4. **交易策略（虛擬碼）**：左邊依縮排列出規則，右邊每檔一欄，寫出 ✓ 成立／✗ 不成立／— 略過與依據，從上往下看一欄就是那一檔當天的決策過程；觸發委託的規則上色，沒有任何股票走到的規則變淡；可只看單一檔。
+5. **目前狀態**與**參數設定**：每檔一欄的對照表，同一項目跨股票對齊；各檔共用的設定另外列出。
+6. **名詞解釋**：預設收合。
 
 行為與資料原則：
 
@@ -119,10 +125,12 @@ npm run test:e2e      # Playwright E2E
 npm run build         # 正式 build（不需後端在線）
 ```
 
-- 單元測試聚焦純邏輯：彙總計算、圖表資料合併／過濾、格式化、API client 錯誤處理，以及策略監控的虛擬碼標記與淡化判斷、日期前後切換、處理進度標籤、快照狀態判斷；另有一支檢查 mock 資料遵守後端契約（帳戶金額加總、路徑規則都在定義內等）。
-- `e2e/strategy-monitor.spec.ts` 以 `page.route` 模擬全部策略監控 API（資料在 [`e2e/strategy-fixture.ts`](e2e/strategy-fixture.ts)），不需要後端；涵蓋各區塊、標記與淡化、股票篩選、日期切換、回放中、503／404／版本不相容／讀取失敗、金額倍率與手機版無溢位。設定環境變數 `STRATEGY_SHOTS_DIR` 可把桌機、手機、503 狀態與後端真實輸出（`desktop-real.png`）的全頁截圖另存成 PNG。
+- 單元測試聚焦純邏輯：持股與出場的彙總、開頭那句話、關鍵價位、圖表座標與刻度、格式化、API client 錯誤處理，以及策略監控的虛擬碼標記與淡化判斷、日期前後切換、處理進度標籤、快照狀態判斷；另有兩支檢查假資料前後一致並遵守後端契約（各頁數字對得上、路徑規則都在定義內等）。
+- E2E 的假後端在 [`e2e/mock-backend.ts`](e2e/mock-backend.ts)，和 `npm run mock:backend` 共用，不需要真的後端：
+  - `e2e/pages.spec.ts`：策略監控以外的各頁——數字對得上、圖表的游標與時間範圍、柱狀圖與表格連動、自選指標與金額倍率會記住、深淺色、手機無溢位（含觸控），以及每一頁讀取失敗後能恢復。
+  - `e2e/strategy-monitor.spec.ts`：策略監控的各區塊、關鍵價位、標記與淡化、股票篩選、日期切換、回放中、503／404／版本不相容／讀取失敗、金額倍率與手機版。設定環境變數 `STRATEGY_SHOTS_DIR` 可把桌機、手機、503 狀態與後端真實輸出（`desktop-real.png`）的全頁截圖另存成 PNG。
 - **後端契約核對**：[`e2e/backend-contract/`](e2e/backend-contract/) 放後端依真實行情、由實際 formatter 產生的三個 JSON（策略定義、決策快照 v2、決策日清單），從後端的 `internal/dto/testdata/` 原封複製。`src/lib/backend-contract.test.ts` 以 [`strategy-guards.ts`](src/lib/api/strategy-guards.ts) 逐欄核對型別（嚴格：欄位不多也不少）、做跨欄位一致性檢查，並確認「文字裡不放金額」（金額倍率無法縮放文字）；`e2e/backend-contract.spec.ts` 以這三個原檔回應，確認頁面能完整渲染、沒有不相容或錯誤狀態。後端改版或重新產生 fixture 後，把三個檔案重新複製進來再跑這兩支測試，它們會指出前端要跟著改的地方。
-- `e2e/smoke.spec.ts` 走訪其餘頁面、驗證圖表渲染與時間範圍切換、檢查無 JS 例外與手機寬度無溢位；需要後端可連線（可用上面的 mock 後端）。
+- `e2e/smoke.spec.ts` 不攔截 API，用真實後端的資料開每一頁，檢查內容有載入、沒有 JS 例外；需要後端可連線（也可用上面的 mock 後端）。設定 `PLAYWRIGHT_BASE_URL` 可以改測已部署的網址：`PLAYWRIGHT_BASE_URL=https://stockbot-long-frontend.vercel.app npx playwright test smoke`。
 - 首次跑 E2E 前需安裝瀏覽器：`npx playwright install chromium`。
 
 ## 部署到 Vercel
@@ -136,11 +144,13 @@ npm run build         # 正式 build（不需後端在線）
 ```
 src/
 ├─ app/                 # App Router 頁面（各路由一個 page.tsx）
-├─ components/          # 依領域分組：layout / ui / portfolio / stocks / performance / strategy / settings
+├─ components/          # shell（頁首、分頁、主題）、ui（帳頁、數字、表格、狀態）、charts，其餘依頁面分組
+├─ contexts/            # 金額倍率
 ├─ hooks/               # SWR 資料抓取 hooks
-├─ lib/                 # api/（client、types、strategy-types、endpoints）、format、summary、chart-data、strategy-*（策略監控純邏輯）
-└─ styles/              # design tokens、typography
-e2e/                    # Playwright 測試、策略監控 mock 資料與後端契約 fixture（backend-contract/）
+├─ lib/                 # 純邏輯：api/（client、型別、端點）、chart/（座標與路徑）、格式化、彙總、文案、策略監控
+├─ fonts/               # 數字與拉丁字用的 Archivo 子集（SIL OFL 授權，見 OFL.txt）
+└─ styles/              # design tokens
+e2e/                    # Playwright 測試、假後端與後端契約 fixture（backend-contract/）
 scripts/                # 本機 mock 後端
 ```
 
