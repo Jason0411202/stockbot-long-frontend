@@ -312,7 +312,7 @@ test("選到試單日：顯示試單委託、觸發規則上色，並標示回�
   await expect(rule(page, "limits.target").getByRole("img", { name: "00830：成立" })).toBeVisible();
   await expect(rule(page, "limits.target")).toContainText("縮減為 1,197 股（原本想買 2,447 股）");
   await expect(rule(page, "limits")).toHaveAttribute("data-reached", "true");
-  await expect(page.getByText("回放補算")).toBeVisible();
+  await expect(page.locator("#today")).toContainText("回放補算");
 });
 
 test("最近的決策：預設只列後端標示有成交的日子，可展開不動作的日子，點一列切換日期", async ({ page }) => {
@@ -330,6 +330,8 @@ test("最近的決策：預設只列後端標示有成交的日子，可展開�
   await expect(rows.first().locator('[data-kind="sell"]')).toHaveText("00830 空頭停利賣出 2,447 股");
   await expect(rows.first().locator('[data-kind="none"]')).toHaveCount(0);
   await expect(rows.nth(1).locator('[data-kind="buy"]')).toHaveText("00631L 多頭買進 1,238 股");
+  // 回放補算的日子只在那一段的開頭說一次。
+  await expect(page.locator("#recent li").filter({ hasText: "以下由歷史行情回放補算" })).toHaveCount(1);
   const toggle = page.getByRole("button", { name: "顯示不動作的日子（25）" });
   await toggle.click();
   await expect(rows).toHaveCount(30);
